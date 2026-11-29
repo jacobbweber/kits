@@ -1,0 +1,37 @@
+name: User Story
+description: A vertical slice of user or operational value with verifiable acceptance criteria.
+title: "story: <concise outcome>"
+labels: ["type:feature", "needs-triage"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: User Story
+      description: As a <role>, I want <capability>, so that <outcome>.
+      placeholder: As a ..., I want ..., so that ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Given/When/Then scenarios or pass/fail checklist (include both happy-path and rejection/failure cases).
+      placeholder: |
+        - [ ] Given ..., When ..., Then ...
+        - [ ] Given invalid/missing ..., When ..., Then ...
+    validations:
+      required: true
+  - type: input
+    id: spec
+    attributes:
+      label: Spec / Feature Reference
+      description: Related feature doc, design file, or ADR path (or "N/A").
+    validations:
+      required: false
+  - type: dropdown
+    id: estimate
+    attributes:
+      label: Estimate (Points)
+      options: ["1", "2", "3", "5", "8", "13"]
+    validations:
+      required: true

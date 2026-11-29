@@ -1,0 +1,67 @@
+name: Card — Autonomous Unit of Work
+description: A self-contained unit of work written so an engineer or AI agent can execute it end-to-end without follow-up guesswork—filed from phone, web, desktop, or CLI.
+title: "card: <concise outcome>"
+labels: ["type:feature", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This card is an **execution contract** across devices and sessions. Pick it up once it carries the `ready` label. Capture enough context here that implementation does not have to guess at intent, boundaries, or settled trade-offs.
+  - type: textarea
+    id: intent
+    attributes:
+      label: Why / Intent
+      description: The real goal and problem behind this request—the context most likely to be lost if not written down now.
+      placeholder: Users / operators need ... because today ...
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What to Build
+      description: Concrete description of the change. Name any modules, files, endpoints, or workflows you already know are involved.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Verifiable pass/fail checklist (or Given/When/Then rules) defining Done.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: input
+    id: references
+    attributes:
+      label: Related Spec / ADR / Module
+      description: Which design doc, feature folder, ADR, or subsystem does this implement or touch? Write "none" explicitly if standalone.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints & Guardrails
+      description: Non-negotiables (security boundaries, backwards compatibility, feature flags, secret handling, or steps requiring human sign-off).
+      placeholder: Follow repo AGENTS.md / architecture rules. Additionally ...
+    validations:
+      required: true
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions Already Settled
+      description: Trade-offs or choices already made so they are not re-litigated during implementation.
+      placeholder: Chose X over Y because ...
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of Scope
+      description: What this card explicitly does NOT include so the PR stays focused.
+  - type: dropdown
+    id: estimate
+    attributes:
+      label: Size Appetite
+      options: ["XS (mechanical)", "S (focused slice)", "M (multi-file increment)", "L (consider splitting)", "Split me — this is an epic"]
+    validations:
+      required: true

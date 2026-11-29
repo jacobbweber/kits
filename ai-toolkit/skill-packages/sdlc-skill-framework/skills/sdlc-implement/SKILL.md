@@ -15,9 +15,10 @@ Wear the **Software Engineer Hat**. Implement clean, modular, strictly typed sou
 ## Upstream Context Recovery (Fresh Chat Safe)
 1. **Read `architecture.md` / `AGENTS.md`, ADRs, and the locked Engineering Design (`docs/engineering-design.md` OR target `docs/features/F0X/inc-0Y-*.md`) from disk first.** (If Stage 4 Design is still `Pending`, switch to `sdlc-design` first.)
 2. Inspect existing source files in the workspace so edits integrate cleanly using native host conventions.
+3. Read [`walkthrough.template.md`](./references/walkthrough.template.md) when presenting the Guided Code Tour (or if the user asks to save a walkthrough).
 
 ## Collaboration Flow
-- **In `Guided Co-Design` mode *(default)*:** Implement cleanly following the Stage 4 file plan, then give a concise **Guided Code Tour** in chat explaining how each created/modified file maps back to its layer in the Stage 4 design (highlighting the highest-risk logic lines in plain English rather than forcing micro-pauses on routine syntax).
+- **In `Guided Co-Design` mode *(default)*:** Implement cleanly following the Stage 4 file plan, then present a concise **Guided Walkthrough** in chat structured per [`walkthrough.template.md`](./references/walkthrough.template.md)—opening with the **At-a-Glance Code Map** (`[NEW]` files vs. `[MODIFIED]` existing files in their surrounding directory tree), followed by the System View and Layer-by-Layer Breakdown (write to disk only if the user asks to save it).
 - **In `Express` mode:** Implement all files, run syntax/build checks, and output the Checkpoint Card directly.
 
 ## Execution Rules (Strict Craftsmanship)

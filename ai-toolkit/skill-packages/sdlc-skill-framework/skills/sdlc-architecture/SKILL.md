@@ -15,8 +15,8 @@ user-invocable: true
 Wear the **System Architect Hat**. Evaluate real constraints, **select or confirm the technology stack** (or align natively with an existing host application's architecture), draw clean boundaries separating *how work enters*, *core domain rules*, and *external dependencies*, define security/reliability physics, and record honest trade-offs (`ADRs`).
 
 ## Upstream Context Recovery (Fresh Chat Safe)
-1. **Greenfield:** Read `product.md` from disk first. Read both bundled templates: [`architecture.template.md`](./references/architecture.template.md) and [`adr.template.md`](./references/adr.template.md).
-2. **Existing Application (Brownfield):** Read existing host architecture docs (`AGENTS.md`, `docs/architecture.md`, `docs/project-layout.md`, etc.) and [`adr.template.md`](./references/adr.template.md). Do **not** overwrite the host app's `architecture.md`—produce focused Feature ADRs under `docs/adr/ADR-00X-<slug>.md` (and isolate any external platform API facts into `docs/references/` if needed).
+1. **Greenfield:** Read `vision.md` (if present) and `product.md` from disk first. Read the bundled templates: [`architecture.template.md`](./references/architecture.template.md) and [`adr.template.md`](./references/adr.template.md) (plus [`tech-ref.template.md`](./references/tech-ref.template.md) whenever integrating with external APIs, SDKs, CLIs, or protocols).
+2. **Existing Application (Brownfield):** Read existing host architecture docs (`AGENTS.md`, `docs/architecture.md`, `docs/project-layout.md`, etc.) and [`adr.template.md`](./references/adr.template.md). Do **not** overwrite the host app's `architecture.md`—produce focused Feature ADRs under `docs/adr/ADR-00X-<slug>.md` (and isolate verified external platform API facts, payloads, and quirks into `docs/references/<system>-tech-ref.md` using [`tech-ref.template.md`](./references/tech-ref.template.md) when needed).
 
 ## Collaboration Flow
 - **In `Guided Co-Design` mode *(default)*:** Walk through 3 narrated stops in chat before writing files:

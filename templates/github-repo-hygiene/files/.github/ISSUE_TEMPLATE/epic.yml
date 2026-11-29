@@ -1,0 +1,25 @@
+name: Epic
+description: A multi-increment outcome delivered across several vertical stories or cards.
+title: "epic: <outcome theme>"
+labels: ["type:epic"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal & Outcome
+      description: The user, product, or operational outcome this epic delivers—and what stays out of scope.
+    validations:
+      required: true
+  - type: textarea
+    id: stories
+    attributes:
+      label: Increments / Child Issues
+      description: Ordered vertical slices (convert to sub-issues as they are shaped).
+      placeholder: |
+        - [ ] #
+        - [ ] #
+  - type: input
+    id: milestone
+    attributes:
+      label: Target Milestone / Release
+      description: Which milestone or version does this epic target?

@@ -37,9 +37,11 @@ Choose how to run each stage based on the user's cue (**default to `Guided Co-De
    - Every stage must work in a brand-new chat window by reading locked upstream artifacts from disk first.
    - Keep all teaching, failure walkthroughs, and stop-by-stop explanations strictly **in chat**—never inside repository files. Never leave `TODO`/`TBD` stubs or shallow 3-bullet summaries in repo artifacts.
 
-5. **Write Artifacts in 75–90% Simplified Technical English (STE):**
-   - Use short, active-voice sentences (one idea per sentence) and plain everyday verbs so both humans and AI agents can scan specifications without ambiguity.
+5. **Write Artifacts in 75–90% Simplified Technical English (STE) & Clean Ubiquitous Language:**
+   - Use short, active-voice sentences (`≤ 25` words, one idea per sentence, explicit `Actor + Verb + Object`) so both humans and AI agents scan specifications without ambiguity.
    - Keep **100% of real technical precision intact**—preserve exact identifiers, types, file paths, flags, status codes, protocol quirks, and failure constraints without dumbing them down.
+   - **Ubiquitous Language (Zero Synonym Drift):** One domain concept gets **one exact term** everywhere—never alternate between synonyms (`workspace` / `folder` / `bucket` / `store`, or `owner` / `admin` / `steward`).
+   - **Zero Meta-Clutter:** Write documents cleanly for human readers—never leave template HTML comments, `Status: Living Document`, `"Read X first"`, or `"This file is intended for AI agents to..."` inside produced files.
 
 ## Lifecycle Skills Map
 

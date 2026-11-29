@@ -1,0 +1,169 @@
+# ==============================================================================
+# Polyglot Repository .gitignore
+# Covers Secrets, OS, Editors, AI Agent Scratchpads, Python, Node/TS, .NET, Go, Rust, JVM, IaC
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Security, Credentials, Secrets & Environment Variables
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.template
+*.env
+*.pem
+*.key
+*.cert
+*.crt
+*.p12
+*.pfx
+*.pkcs12
+*.asc
+*.gpg
+*.secret
+secrets/
+private/
+credentials.json
+service-account*.json
+*.keystore
+id_rsa
+id_ecdsa
+id_ed25519
+
+# ------------------------------------------------------------------------------
+# 2. Operating System Files
+# ------------------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+
+# ------------------------------------------------------------------------------
+# 3. Editor & IDE Settings
+# ------------------------------------------------------------------------------
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+.idea/
+*.iws
+*.iml
+*.ipr
+*.swp
+*.swo
+*.user
+*.suo
+.vs/
+
+# ------------------------------------------------------------------------------
+# 4. AI Agents, Assistants & Local Scratchpads
+# ------------------------------------------------------------------------------
+.gemini/
+.antigravity/
+.cortex/
+.system_generated/
+brain/
+.local/
+.claude/settings.local.json
+
+# ------------------------------------------------------------------------------
+# 5. Logs, Diagnostics & Temp Files
+# ------------------------------------------------------------------------------
+*.log
+logs/
+*.tmp
+*.temp
+tmp/
+temp/
+*.bak
+*.old
+*.orig
+*.dump
+*.pid
+
+# ------------------------------------------------------------------------------
+# 6. Python
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+env/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# ------------------------------------------------------------------------------
+# 7. JavaScript / TypeScript / Node.js
+# ------------------------------------------------------------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.npm/
+.eslintcache
+.tsbuildinfo
+.next/
+.nuxt/
+.astro/
+.svelte-kit/
+.turbo/
+.vite/
+
+# ------------------------------------------------------------------------------
+# 8. .NET / Go / Rust / JVM / Native Binaries
+# ------------------------------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+TestResults/
+target/
+**/*.rs.bk
+*.class
+*.jar
+*.war
+.gradle/
+*.exe
+*.dll
+*.dylib
+*.out
+*.test
+*.prof
+
+# ------------------------------------------------------------------------------
+# 9. Infrastructure as Code & Local Databases
+# ------------------------------------------------------------------------------
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+!*.tfvars.example
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

@@ -1,0 +1,26 @@
+name: Bug Report
+description: Behavior that violates documented requirements, contracts, or expected safety rules.
+title: "bug: <what is wrong>"
+labels: ["type:bug", "needs-triage"]
+body:
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What should happen vs. what actually happens (include error messages or status codes).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction Steps
+      description: Exact commands, inputs, or steps to trigger the defect reliably.
+    validations:
+      required: true
+  - type: input
+    id: spec
+    attributes:
+      label: Related Spec / Module
+      description: Which doc, endpoint, or module defines the intended behavior?
+    validations:
+      required: false

@@ -36,10 +36,10 @@ sdlc-skill-framework/
 └── skills/                                                 # Self-contained Open Agent Skills (11 skills)
     ├── sdlc-shape/                                         # Stage 0: Product shaping & split-testing (+ vision.template.md)
     ├── sdlc-product/                                       # Stage 1: Product specification (+ product.template.md)
-    ├── sdlc-architecture/                                  # Stage 2: Architecture & ADRs (+ architecture.template.md, adr.template.md)
+    ├── sdlc-architecture/                                  # Stage 2: Architecture & ADRs (+ architecture, adr & tech-ref templates)
     ├── sdlc-backlog/                                       # Stage 3: Features & sequential Increments (+ features-and-stories.template.md)
     ├── sdlc-design/                                        # Stage 4: Design hardening pass (+ engineering-design.template.md)
-    ├── sdlc-implement/                                     # Stage 5: Modular source implementation
+    ├── sdlc-implement/                                     # Stage 5: Modular implementation (+ Code-Map walkthrough.template.md)
     ├── sdlc-verify/                                        # Stage 6: Automated unit & integration tests (+ testing-strategy.template.md)
     ├── sdlc-operate/                                       # Stage 7: Day-2 operations runbook (+ operations-runbook.template.md)
     ├── sdlc-change/                                        # Day-2: Entry-Hat triage & surgical ripple updates
