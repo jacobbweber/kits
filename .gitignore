@@ -1,0 +1,24 @@
+# OS & Editor Cruft
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~
+
+# Local Secrets & Environment Overrides
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+
+# Common Runtime / Build Caches (for future scripts, scaffolds, or evals)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.terraform/
+*.tfstate
+*.tfstate.*
