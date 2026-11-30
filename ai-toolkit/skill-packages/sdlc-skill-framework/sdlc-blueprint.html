@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agentic SDLC — Layered Blueprint &amp; Mindmap</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #0b1120;
+      --surface-hover: #26354d;
+      --border: #334155;
+      --border-subtle: #243044;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-fg: #082f49;
+      --primary-soft: rgba(56, 189, 248, 0.14);
+      --warning: #fbbf24;
+      --warning-soft: rgba(251, 191, 36, 0.14);
+      --code-fg: #7dd3fc;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    html[data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --surface-hover: #e2e8f0;
+      --border: #cbd5e1;
+      --border-subtle: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #0284c7;
+      --primary-fg: #ffffff;
+      --primary-soft: rgba(2, 132, 199, 0.1);
+      --warning: #d97706;
+      --warning-soft: rgba(217, 119, 6, 0.12);
+      --code-fg: #0369a1;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px 24px 36px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Header */
+    .header {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    h1 {
+      margin: 4px 0 0;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      transition: all 0.16s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--primary);
+    }
+
+    .btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+      font-weight: 600;
+    }
+
+    .theme-btn {
+      margin-left: 4px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .theme-btn:hover {
+      color: var(--text);
+      border-color: var(--primary);
+    }
+
+    .banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .banner strong { color: var(--text); }
+
+    .ripple-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ripple-bar.visible { display: flex; }
+
+    .ripple-btn {
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: all 0.15s ease;
+    }
+
+    .ripple-btn:hover { border-color: var(--primary); }
+    .ripple-btn.active {
+      background: var(--warning);
+      border-color: var(--warning);
+      color: #0f172a;
+      font-weight: 600;
+    }
+
+    /* Toolbelt */
+    .toolbelt {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .tool-group {
+      padding: 11px 13px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tool-group-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .pill-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tool-pill {
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: all 0.15s ease;
+    }
+
+    .tool-pill:hover { border-color: var(--primary); }
+    .tool-pill.selected {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary);
+      background: var(--primary-soft);
+    }
+
+    /* Matrix */
+    .matrix-panel { overflow: hidden; }
+    .matrix-scroll {
+      overflow-x: auto;
+      width: 100%;
+    }
+    .matrix-scroll::-webkit-scrollbar { height: 9px; }
+    .matrix-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+
+    table {
+      width: 100%;
+      min-width: 1520px;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    thead tr {
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+    }
+
+    th, td {
+      padding: 11px 12px;
+      vertical-align: top;
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    th:last-child, td:last-child { border-right: none; }
+    tbody tr { border-bottom: 1px solid var(--border-subtle); }
+    tbody tr:last-child { border-bottom: none; }
+
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+      width: 195px;
+      min-width: 195px;
+      background: var(--surface);
+      border-right: 1px solid var(--border) !important;
+    }
+
+    thead .sticky-col {
+      z-index: 20;
+      background: var(--surface-alt);
+    }
+
+    .stage-col-head {
+      cursor: pointer;
+      width: 150px;
+      transition: background 0.15s ease, opacity 0.2s ease;
+    }
+
+    .stage-col-head:hover,
+    .stage-cell:hover {
+      background: var(--surface-hover);
+    }
+
+    .stage-cell {
+      cursor: pointer;
+      font-size: 12px;
+      transition: background 0.15s ease, opacity 0.2s ease;
+    }
+
+    .stage-tag {
+      font-size: 10.5px;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+    .stage-tag.loop { color: var(--primary); font-weight: 600; }
+    .stage-tag.day2 { color: var(--warning); font-weight: 600; }
+
+    .stage-name {
+      font-size: 13.5px;
+      font-weight: 650;
+      margin-top: 2px;
+    }
+
+    .layer-num {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--primary);
+    }
+    .layer-title {
+      font-size: 12.5px;
+      font-weight: 650;
+      margin-top: 2px;
+    }
+    .layer-sub {
+      font-size: 11.5px;
+      font-weight: 400;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .code-chip {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--code-fg);
+    }
+
+    .muted { color: var(--text-muted); }
+    .mt-1 { margin-top: 5px; }
+
+    /* Visual states for lenses */
+    .dimmed-col { opacity: 0.26; filter: grayscale(0.55); }
+    .active-col { opacity: 1; }
+    .selected-head { box-shadow: inset 0 -3px 0 0 var(--primary); background: var(--primary-soft) !important; }
+    .ripple-locked { opacity: 0.36; }
+    .ripple-target { background: var(--warning-soft) !important; box-shadow: inset 0 0 0 1.5px var(--warning); }
+    .ripple-down { background: var(--primary-soft) !important; }
+
+    .bedrock-bar {
+      background: var(--surface-alt);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px;
+      font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      color: var(--text-muted);
+    }
+    .bedrock-bar strong { color: var(--text); }
+
+    /* Inspector */
+    .inspector {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .insp-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .insp-card {
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .insp-step {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .insp-card-title {
+      font-size: 13px;
+      font-weight: 650;
+      margin-top: 3px;
+    }
+    .insp-card-body {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .insp-foot {
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 11px;
+      color: var(--primary);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- HEADER & LENS BAR -->
+    <header class="panel header">
+      <div class="header-top">
+        <div>
+          <div class="eyebrow mono">
+            Modular Agentic SDLC Suite • Vertical = Abstraction Layers (Human → Disk) • Horizontal = Lifecycle Stages (0 → 7 + Day-2)
+          </div>
+          <h1>SDLC Skills Layered Architecture &amp; Cross-Cutting Mindmap</h1>
+        </div>
+
+        <div class="controls-row">
+          <button data-lens="all" class="btn lens-btn active">Full Blueprint</button>
+          <button data-lens="greenfield" class="btn lens-btn">Greenfield (0 → 7)</button>
+          <button data-lens="brownfield" class="btn lens-btn">Brownfield App (X-Ray → 2 → 7)</button>
+          <button data-lens="increment" class="btn lens-btn">Increment Loop (4 ⇄ 5 ⇄ 6)</button>
+          <button data-lens="ripple" class="btn lens-btn">Day-2 Entry-Hat Simulator</button>
+          <button id="theme-toggle" class="theme-btn mono" title="Switch Light / Dark Theme">☀ / ☾ Theme</button>
+        </div>
+      </div>
+
+      <div class="banner">
+        <span id="lens-desc">
+          <strong>How to read this map:</strong> Top-to-bottom traces how a raw human hunch passes through an AI skill, a professional role hat, and a failure-prevention lens to become a verified file on disk. Click any <strong>Anytime Tool</strong> or <strong>Stage Column</strong> to inspect its connected mindmap.
+        </span>
+        <div id="ripple-controls" class="ripple-bar">
+          <span class="mono">Simulate Change:</span>
+          <button data-entry="1" class="ripple-btn">Scope/KPI Shift (→ Stg 1)</button>
+          <button data-entry="2" class="ripple-btn active">Stack/Auth Shift (→ Stg 2)</button>
+          <button data-entry="3" class="ripple-btn">New Capability (→ Stg 3)</button>
+          <button data-entry="4" class="ripple-btn">Schema/Limit Tweak (→ Stg 4)</button>
+          <button data-entry="5" class="ripple-btn">Pure Bug Fix (→ Stg 5–6)</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- TOP USER BUCKET: ANYTIME UTILITY BELT -->
+    <section class="panel toolbelt">
+      <div class="section-head">
+        <div style="display:flex; align-items:center; gap:9px;">
+          <span class="badge mono">USER TOOLBELT</span>
+          <strong style="font-size:13.5px;">Anytime Skills &amp; Collaboration Gears (Reachable From Any Stage Column)</strong>
+        </div>
+        <span class="muted" style="font-size:12px;">Click a pill to highlight which SDLC stages it supercharges</span>
+      </div>
+
+      <div class="tool-grid">
+        <div class="tool-group">
+          <div class="tool-group-head mono"><span>1. Collaboration Gears</span><span>All Stages</span></div>
+          <div class="pill-wrap">
+            <button data-tool="codesign" class="tool-pill"><strong>Guided Co-Design</strong> <span class="muted">(2–4 stops)</span></button>
+            <button data-tool="express" class="tool-pill"><strong>"express" Gear</strong> <span class="muted">(1-shot draft)</span></button>
+          </div>
+        </div>
+
+        <div class="tool-group">
+          <div class="tool-group-head mono"><span>2. SDLC Navigation &amp; Pause</span><span>Suite Built-Ins</span></div>
+          <div class="pill-wrap">
+            <button data-tool="sdlc-coach" class="tool-pill mono">sdlc-coach</button>
+            <button data-tool="sdlc-next" class="tool-pill mono">sdlc-next</button>
+          </div>
+        </div>
+
+        <div class="tool-group">
+          <div class="tool-group-head mono"><span>3. Sensemaking &amp; Alignment</span><span>Companion Kits</span></div>
+          <div class="pill-wrap">
+            <button data-tool="ooda-loop" class="tool-pill mono">ooda-loop</button>
+            <button data-tool="codebase-xray" class="tool-pill mono">codebase-xray</button>
+            <button data-tool="stakeholder-brief" class="tool-pill mono">stakeholder-brief</button>
+          </div>
+        </div>
+
+        <div class="tool-group">
+          <div class="tool-group-head mono"><span>4. Stress-Test &amp; Memory</span><span>Companion Kits</span></div>
+          <div class="pill-wrap">
+            <button data-tool="pre-mortem" class="tool-pill mono">pre-mortem</button>
+            <button data-tool="lesson-distiller" class="tool-pill mono">lesson-distiller</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6-LAYER x 9-STAGE MATRIX -->
+    <section class="panel matrix-panel">
+      <div class="matrix-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="sticky-col">
+                <div class="stage-tag mono">LAYERS \ STAGES</div>
+                <div class="muted" style="font-size:11.5px; font-weight:400; margin-top:3px;">Click any stage column</div>
+              </th>
+              <th id="col-head-0" data-col="0" class="stage-col-head">
+                <div class="stage-tag mono">STAGE 0 • GREENFIELD</div>
+                <div class="stage-name">0. Shape</div>
+              </th>
+              <th id="col-head-1" data-col="1" class="stage-col-head">
+                <div class="stage-tag mono">STAGE 1 • GREENFIELD</div>
+                <div class="stage-name">1. Product</div>
+              </th>
+              <th id="col-head-2" data-col="2" class="stage-col-head">
+                <div class="stage-tag mono">STAGE 2 • ALL APPS</div>
+                <div class="stage-name">2. Architecture</div>
+              </th>
+              <th id="col-head-3" data-col="3" class="stage-col-head">
+                <div class="stage-tag mono">STAGE 3 • SLICING</div>
+                <div class="stage-name">3. Backlog</div>
+              </th>
+              <th id="col-head-4" data-col="4" class="stage-col-head">
+                <div class="stage-tag loop mono">STAGE 4 • INC LOOP ↻</div>
+                <div class="stage-name">4. Design</div>
+              </th>
+              <th id="col-head-5" data-col="5" class="stage-col-head">
+                <div class="stage-tag loop mono">STAGE 5 • INC LOOP ↻</div>
+                <div class="stage-name">5. Implement</div>
+              </th>
+              <th id="col-head-6" data-col="6" class="stage-col-head">
+                <div class="stage-tag loop mono">STAGE 6 • INC LOOP ↻</div>
+                <div class="stage-name">6. Verify</div>
+              </th>
+              <th id="col-head-7" data-col="7" class="stage-col-head">
+                <div class="stage-tag mono">STAGE 7 • RELEASE</div>
+                <div class="stage-name">7. Operate</div>
+              </th>
+              <th id="col-head-8" data-col="8" class="stage-col-head">
+                <div class="stage-tag day2 mono">DAY-2 • EVOLUTION</div>
+                <div class="stage-name">Day-2 Change</div>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="matrix-body"></tbody>
+        </table>
+      </div>
+
+      <div class="bedrock-bar">
+        <strong class="mono">GLOBAL BEDROCK (instructions.md):</strong>
+        <span>75–90% Simplified Technical English (STE)</span>
+        <span>•</span>
+        <span>Ubiquitous Language (1 Term = 1 Concept)</span>
+        <span>•</span>
+        <span>Artifacts on Disk = Cross-Session Memory (Fresh-Chat Safe)</span>
+        <span>•</span>
+        <span>Zero .prompt.md Glue</span>
+      </div>
+    </section>
+
+    <!-- CONNECTED MINDMAP INSPECTOR -->
+    <section class="panel inspector">
+      <div class="section-head">
+        <div>
+          <div id="insp-eyebrow" class="eyebrow mono" style="color:var(--primary); font-weight:600;">STAGE 0 MINDMAP INSPECTOR</div>
+          <div id="insp-title" style="font-size:15px; font-weight:650; margin-top:3px;">Stage 0: Product Shaping &amp; Discovery (sdlc-shape)</div>
+        </div>
+        <span class="muted" style="font-size:12px;">Connected view of how all 6 vertical layers + companion tools lock together</span>
+      </div>
+
+      <div id="insp-content" class="insp-grid"></div>
+    </section>
+
+  </div>
+
+  <script>
+    // Respect system preference by default, allow toggle
+    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      document.documentElement.setAttribute("data-theme", cur === "light" ? "dark" : "light");
+    });
+
+    const stages = [
+      {
+        id: 0,
+        short: "0. Shape",
+        eyebrow: "STAGE 0 • GREENFIELD DISCOVERY",
+        title: "Stage 0: Product Shaping & Discovery (sdlc-shape)",
+        layer1_user: "Brain-dump raw hunch; push past container nouns (\"wiki\"); react to split-test & size appetite.",
+        layer2_skill: "sdlc-shape",
+        layer2_stops: "3 Stops: Peel Noun → Split & Appetite → Hard Laws",
+        layer3_hat: "Product Shaper & Discovery Partner",
+        layer3_roles: "Founder • Product Strategist • Principal PM",
+        layer4_lens: "Is this 1 product, 2 products, or a 50-line script?",
+        layer4_trap: "Blocks Franken-apps & premature tech-stack smuggling",
+        layer5_artifact: "vision.md",
+        layer5_detail: "1-page timeless pain, appetite & non-goals receipt",
+        layer6_gate: "Zero tech-stack names; explicit Split & Appetite call",
+        companions: ["sdlc-coach", "ooda-loop", "stakeholder-brief"]
+      },
+      {
+        id: 1,
+        short: "1. Product",
+        eyebrow: "STAGE 1 • GREENFIELD SPECIFICATION",
+        title: "Stage 1: Product Management (sdlc-product)",
+        layer1_user: "Confirm personas (incl. hidden approvers), hard Out-of-Scope walls, 4-step journey & KPIs.",
+        layer2_skill: "sdlc-product",
+        layer2_stops: "3 Stops: Actors → Scope & Happy Path → KPIs & Risks",
+        layer3_hat: "Product Manager Hat",
+        layer3_roles: "Product Manager (PM) • Product Owner (PO) • BA",
+        layer4_lens: "Who uses it, who can block launch, and where does scope stop?",
+        layer4_trap: "Blocks Week-2 scope creep & invisible security/audit vetoes",
+        layer5_artifact: "product.md",
+        layer5_detail: "+ open-questions.md for unconfirmed workplace rules",
+        layer6_gate: "Measurable Baseline→Target KPIs; zero unowned guesses",
+        companions: ["sdlc-coach", "stakeholder-brief", "sdlc-next"]
+      },
+      {
+        id: 2,
+        short: "2. Architecture",
+        eyebrow: "STAGE 2 • GREENFIELD OR EXISTING APP",
+        title: "Stage 2: System Architecture & ADRs (sdlc-architecture)",
+        layer1_user: "Share org/runtime constraints; choose Compact vs Feature Folders; approve stack & ADR trade-offs.",
+        layer2_skill: "sdlc-architecture",
+        layer2_stops: "3 Stops: Stack & Scale → 3 Boundaries & Trust → ADRs",
+        layer3_hat: "System Architect Hat",
+        layer3_roles: "Principal / Staff Architect • AppSec Architect",
+        layer4_lens: "Where do Entry, Core Domain, and External I/O boundaries sit?",
+        layer4_trap: "Blocks wishful ADRs, leaky trust zones & speculative frameworks",
+        layer5_artifact: "architecture.md + ADRs",
+        layer5_detail: "docs/adr/ADR-00X.md (+ tech-ref.md for external APIs)",
+        layer6_gate: "Every ADR names an honest painful negative trade-off",
+        companions: ["codebase-xray", "pre-mortem", "stakeholder-brief", "sdlc-coach"]
+      },
+      {
+        id: 3,
+        short: "3. Backlog",
+        eyebrow: "STAGE 3 • VERTICAL SLICING",
+        title: "Stage 3: Delivery & Backlog Planning (sdlc-backlog)",
+        layer1_user: "Approve vertical Increment order (safe reads before risky writes) & Given/When/Then rejection rules.",
+        layer2_skill: "sdlc-backlog",
+        layer2_stops: "2–3 Stops: Capability Map & Order → Verifiable Stories",
+        layer3_hat: "Technical Delivery Lead Hat",
+        layer3_roles: "Product Owner • Agile Tech Lead • Staff Eng",
+        layer4_lens: "How do we slice end-to-end value ordered by certainty & risk?",
+        layer4_trap: "Blocks horizontal \"DB-table-first\" slicing & missing failure rules",
+        layer5_artifact: "features.md + stories",
+        layer5_detail: "OR docs/features/F0X/00-overview + inc-01..inc-0N.md",
+        layer6_gate: "1 slice = 1 observable behavior; paired failure G/W/T rules",
+        companions: ["sdlc-coach", "stakeholder-brief", "sdlc-next"]
+      },
+      {
+        id: 4,
+        short: "4. Design",
+        eyebrow: "STAGE 4 • MISSING MIDDLE HARDENING (PER INCREMENT)",
+        title: "Stage 4: Design Engineering & Hardening (sdlc-design)",
+        layer1_user: "Walk 1 real packet end-to-end across layers; gut-check mid-flight crash, retries & edge cases.",
+        layer2_skill: "sdlc-design",
+        layer2_stops: "3–4 Stops: Core Types → I/O & DB → Flow & Idempotency → Entry",
+        layer3_hat: "Lead Design Engineer Hat",
+        layer3_roles: "Staff / Senior Systems Engineer (\"Missing Middle\")",
+        layer4_lens: "What happens if this crashes halfway and retries 60s later?",
+        layer4_trap: "Blocks Stage 5 AI coding guesswork, duplicate writes & schema drift",
+        layer5_artifact: "engineering-design.md",
+        layer5_detail: "OR ## Stage 4 Design locked inside target inc-0Y.md",
+        layer6_gate: "Exact native file tree, DTOs, idempotency matrix & error taxonomy",
+        companions: ["pre-mortem", "sdlc-coach", "codebase-xray"]
+      },
+      {
+        id: 5,
+        short: "5. Implement",
+        eyebrow: "STAGE 5 • DETERMINISTIC BUILD (PER INCREMENT)",
+        title: "Stage 5: Software Implementation (sdlc-implement)",
+        layer1_user: "Review Guided Code-Map Tour ([NEW] vs [MODIFIED] files) & verify pure core vs thin adapters.",
+        layer2_skill: "sdlc-implement",
+        layer2_stops: "Build to Locked Plan → Compile Check → Code-Map Tour",
+        layer3_hat: "Software Engineer Hat",
+        layer3_roles: "Senior Software Developer • Backend/Frontend Eng",
+        layer4_lens: "Does code match locked Stage 4 contracts verbatim with clean boundaries?",
+        layer4_trap: "Blocks scope invention, secret logging leaks & resource/lock leaks",
+        layer5_artifact: "src/* (+ Code-Map)",
+        layer5_detail: "Strictly typed modules + optional walkthrough.md",
+        layer6_gate: "Clean native build/syntax check; zero secrets or TODO stubs",
+        companions: ["sdlc-coach", "lesson-distiller", "sdlc-next"]
+      },
+      {
+        id: 6,
+        short: "6. Verify",
+        eyebrow: "STAGE 6 • ADVERSARIAL PROOF (PER INCREMENT)",
+        title: "Stage 6: Quality & Verification (sdlc-verify)",
+        layer1_user: "Inspect plain-English Proof Summary & review live-env checks that offline tests cannot prove.",
+        layer2_skill: "sdlc-verify",
+        layer2_stops: "Strategy Map → Unit Fakes + Integration → 100% Green",
+        layer3_hat: "Adversarial QA & Verification Hat",
+        layer3_roles: "SDET • QA Architect • Security/Reliability Tester",
+        layer4_lens: "Which automated test feeds bad/duplicate/null state to break each gate?",
+        layer4_trap: "Blocks happy-path-only illusion & unredacted telemetry leaks",
+        layer5_artifact: "testing-strategy.md + tests/*",
+        layer5_detail: "Marks Choice B increment STATUS: SHIPPED when 100% green",
+        layer6_gate: "100% passing offline unit & integration suite (0 failures)",
+        companions: ["pre-mortem", "lesson-distiller", "sdlc-next"]
+      },
+      {
+        id: 7,
+        short: "7. Operate",
+        eyebrow: "STAGE 7 • 2:00 AM PRODUCTION READINESS",
+        title: "Stage 7: Operations & Reliability (sdlc-operate)",
+        layer1_user: "Walk Pre-Flight Lab Checklist (preview → live) & verify 2:00 AM recovery table makes sense cold.",
+        layer2_skill: "sdlc-operate",
+        layer2_stops: "Onboarding → Safe SOP → Queries → 2AM Recovery Table",
+        layer3_hat: "SRE & Operations Engineer Hat",
+        layer3_roles: "Site Reliability Engineer (SRE) • DevOps • On-Call Lead",
+        layer4_lens: "Can a tired teammate at 2 AM recover safely without reading source code?",
+        layer4_trap: "Blocks blind production runs, hanging prompts & mystery alerts",
+        layer5_artifact: "operations-runbook.md",
+        layer5_detail: "+ updated root README.md index with verified links",
+        layer6_gate: "All links resolve; every Stage 4 error maps to safe recovery",
+        companions: ["pre-mortem", "stakeholder-brief", "lesson-distiller"]
+      },
+      {
+        id: 8,
+        short: "Day-2 Change",
+        eyebrow: "DAY-2 • SURGICAL EVOLUTION & TRIAGE",
+        title: "Day-2: Change Management & Ripple Triage (sdlc-change)",
+        layer1_user: "Bring bug, new feature, or constraint shift; approve Entry-Hat triage before files change.",
+        layer2_skill: "sdlc-change",
+        layer2_stops: "Locate Highest Invalidated Stage → Ripple Downward Only",
+        layer3_hat: "Change & Triage Lead Hat",
+        layer3_roles: "Staff Maintainer • Release Lead • Triage Architect",
+        layer4_lens: "What is the highest locked stage invalidated—and what stays untouched?",
+        layer4_trap: "Blocks both cowboy code edits (doc rot) & full-repo rewrites",
+        layer5_artifact: "Surgical Delta Across Repo",
+        layer5_detail: "Supersede ADR (never delete) + delta design/code/regression test",
+        layer6_gate: "Upstream docs untouched; new + regression tests 100% green",
+        companions: ["codebase-xray", "ooda-loop", "sdlc-coach", "lesson-distiller"]
+      }
+    ];
+
+    const toolsMeta = {
+      "codesign": {
+        name: "Guided Co-Design Gear (Default)",
+        cols: [0,1,2,3,4,5,6,7,8],
+        role: "Teach-While-Building Mode",
+        summary: "Breaks each SDLC stage into 2–4 small narrated stops. Proposes concrete options first, explains what breaks without each choice (no forced analogies), pauses for your gut-check, then writes clean STE files."
+      },
+      "express": {
+        name: "\"express\" Gear (Fast Draft-First)",
+        cols: [0,1,2,3,4,5,6,7,8],
+        role: "High-Speed Execution Mode",
+        summary: "Say \"express\" in any stage to skip intermediate stops, write full-depth production artifacts immediately, and get one concise Checkpoint Review Card (Assumptions + 0–2 Open Forks Max)."
+      },
+      "sdlc-coach": {
+        name: "sdlc-coach (Read-Only Whiteboard)",
+        cols: [0,1,2,3,4,5,6,7,8],
+        role: "Principal Systems Coach Hat",
+        summary: "Hard read-only lock between or during any stage. Untangles concepts via Simulated Productive Failure & Negative-Space Framing, sorts idea surges into 3 buckets, audits AI drift, or runs \"Where Was I?\"."
+      },
+      "sdlc-next": {
+        name: "sdlc-next (Smart Stage Router)",
+        cols: [0,1,2,3,4,5,6,7,8],
+        role: "Fresh-Chat Repo State Detector",
+        summary: "Inspects artifacts on disk in a brand-new chat window, detects Greenfield vs Existing App and the next unfinished stage or Increment, and routes straight into that skill."
+      },
+      "ooda-loop": {
+        name: "ooda-loop (Sensemaking & Triage)",
+        cols: [0,2,4,8],
+        role: "John Boyd Situational Strategist",
+        summary: "Best at fuzzy Stage 0 hunches, stalled Stage 4 debugging, or ambiguous Day-2 incidents—separating observed facts from assumptions before calibrating action (Probe, Surface, Document, Gate, Execute)."
+      },
+      "codebase-xray": {
+        name: "codebase-xray (Brownfield Archaeology)",
+        cols: [2,4,8],
+        role: "Read-Only Software Archaeologist",
+        summary: "Run BEFORE Stage 2 or Day-2 sdlc-change on unfamiliar/legacy repos. Maps real C4 architecture, doc-vs-code drift, 1 packet trace, Michael Feathers seams, and Green/Yellow/Red risk zones."
+      },
+      "stakeholder-brief": {
+        name: "stakeholder-brief (Async Alignment)",
+        cols: [0,1,2,3,7],
+        role: "Staff Technical Communicator (BLUF / SCQA)",
+        summary: "Converts Stage 0–3 brain dumps, open-questions.md forks, or ADR trade-offs into calm Teams/Slack updates, 1-page decision memos, or team-routed discovery question sheets."
+      },
+      "pre-mortem": {
+        name: "pre-mortem (Adversarial Stress-Test)",
+        cols: [2,4,6,7],
+        role: "Red-Team Reliability & Security Reviewer",
+        summary: "Read-only Klein Pre-Mortem + FMEA × STRIDE + Tiger/Paper-Tiger/Elephant triage. Ideal right before locking Stage 2 ADRs, Stage 4 Engineering Design, or Stage 7 Production Launch."
+      },
+      "lesson-distiller": {
+        name: "lesson-distiller (Procedural Memory)",
+        cols: [5,6,7,8],
+        role: "Retrospective & Rule Hygiene Curator",
+        summary: "Run after tough implementation/debugging or Day-2 fixes to route repeatable lessons to their smallest right home (linter/test → doc → skill patch → lean AGENTS.md rule) without context bloat."
+      }
+    };
+
+    const layerRows = [
+      {
+        num: "LAYER 1",
+        name: "Human Builder",
+        sub: "Your chat action & gut-check",
+        render: (s) => `<div style="font-weight:500;">${s.layer1_user}</div>`
+      },
+      {
+        num: "LAYER 2",
+        name: "SDLC Skill",
+        sub: "Active SKILL.md workflow",
+        render: (s) => `
+          <span class="code-chip mono">${s.layer2_skill}</span>
+          <div class="muted mt-1">${s.layer2_stops}</div>
+        `
+      },
+      {
+        num: "LAYER 3",
+        name: "Role Discipline",
+        sub: "Industry \"Hat\" embodied",
+        render: (s) => `
+          <div style="font-weight:650;">${s.layer3_hat}</div>
+          <div class="muted mt-1">${s.layer3_roles}</div>
+        `
+      },
+      {
+        num: "LAYER 4",
+        name: "Craft Lens & Guardrail",
+        sub: "Core question & trap blocked",
+        render: (s) => `
+          <div style="font-style:italic;">"${s.layer4_lens}"</div>
+          <div class="muted mt-1"><strong style="color:var(--text);">Prevents:</strong> ${s.layer4_trap.replace("Blocks ", "")}</div>
+        `
+      },
+      {
+        num: "LAYER 5",
+        name: "Repo Artifact",
+        sub: "Durable cross-session memory",
+        render: (s) => `
+          <span class="code-chip mono">${s.layer5_artifact}</span>
+          <div class="muted mt-1">${s.layer5_detail}</div>
+        `
+      },
+      {
+        num: "LAYER 6",
+        name: "Exit Gate Lock",
+        sub: "Must hold before moving right",
+        render: (s) => `<div>${s.layer6_gate}</div>`
+      }
+    ];
+
+    let selectedCol = 0;
+    let activeLens = "all";
+    let rippleEntry = 2;
+    let activeTool = null;
+
+    function renderMatrix() {
+      const tbody = document.getElementById("matrix-body");
+      tbody.innerHTML = layerRows.map((row) => {
+        const cells = stages.map((s) => `
+          <td data-col="${s.id}" class="stage-cell">${row.render(s)}</td>
+        `).join("");
+
+        return `
+          <tr>
+            <th class="sticky-col">
+              <div class="layer-num mono">${row.num}</div>
+              <div class="layer-title">${row.name}</div>
+              <div class="layer-sub">${row.sub}</div>
+            </th>
+            ${cells}
+          </tr>
+        `;
+      }).join("");
+
+      document.querySelectorAll(".stage-cell, .stage-col-head").forEach((el) => {
+        el.addEventListener("click", () => {
+          activeTool = null;
+          updateToolPillStyles();
+          selectedCol = Number(el.getAttribute("data-col"));
+          renderInspectorStage(selectedCol);
+          applyColumnVisuals();
+        });
+      });
+
+      applyColumnVisuals();
+    }
+
+    function applyColumnVisuals() {
+      const allCols = [0,1,2,3,4,5,6,7,8];
+      let highlighted = allCols;
+
+      if (activeTool && toolsMeta[activeTool]) {
+        highlighted = toolsMeta[activeTool].cols;
+      } else if (activeLens === "greenfield") {
+        highlighted = [0,1,2,3,4,5,6,7];
+      } else if (activeLens === "brownfield") {
+        highlighted = [2,3,4,5,6,7,8];
+      } else if (activeLens === "increment") {
+        highlighted = [3,4,5,6];
+      }
+
+      stages.forEach((s) => {
+        const head = document.getElementById(`col-head-${s.id}`);
+        const cells = document.querySelectorAll(`.stage-cell[data-col="${s.id}"]`);
+        const els = [head, ...cells];
+
+        els.forEach((el) => {
+          if (!el) return;
+          el.classList.remove("dimmed-col", "active-col", "selected-head", "ripple-locked", "ripple-target", "ripple-down");
+
+          if (activeLens === "ripple" && !activeTool) {
+            if (s.id < rippleEntry) {
+              el.classList.add("ripple-locked");
+            } else if (s.id === rippleEntry || s.id === 8) {
+              el.classList.add("ripple-target");
+            } else {
+              el.classList.add("ripple-down");
+            }
+          } else {
+            if (highlighted.includes(s.id)) {
+              el.classList.add("active-col");
+            } else {
+              el.classList.add("dimmed-col");
+            }
+          }
+        });
+
+        if (!activeTool && s.id === selectedCol && head) {
+          head.classList.add("selected-head");
+        }
+      });
+    }
+
+    function renderInspectorStage(colId) {
+      const s = stages[colId];
+      document.getElementById("insp-eyebrow").textContent = s.eyebrow;
+      document.getElementById("insp-title").textContent = s.title;
+
+      const cards = [
+        { step: "1. HUMAN ACTION", title: "What You Do", body: s.layer1_user },
+        { step: "2. SDLC SKILL", title: s.layer2_skill, body: s.layer2_stops },
+        { step: "3. ROLE DISCIPLINE", title: s.layer3_hat, body: s.layer3_roles },
+        { step: "4. CRAFT GUARDRAIL", title: "Trap Prevented", body: `"${s.layer4_lens}" — ${s.layer4_trap}.` },
+        { step: "5. DISK ARTIFACT", title: s.layer5_artifact, body: s.layer5_detail },
+        { step: "6. EXIT GATE + TOOLS", title: "Lock & Helpers", body: `${s.layer6_gate}. Best paired with: ${s.companions.join(", ")}.` }
+      ];
+
+      document.getElementById("insp-content").innerHTML = cards.map((c, idx) => `
+        <div class="insp-card">
+          <div>
+            <div class="insp-step mono">${c.step}</div>
+            <div class="insp-card-title">${c.title}</div>
+            <p class="insp-card-body">${c.body}</p>
+          </div>
+          <div class="insp-foot mono">${idx < 5 ? "↓ Feeds Layer " + (idx + 2) : "✓ Ready for Next Stage →"}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderInspectorTool(toolKey) {
+      const t = toolsMeta[toolKey];
+      document.getElementById("insp-eyebrow").textContent = "ANYTIME USER TOOLBELT • CROSS-CUTTING SKILL";
+      document.getElementById("insp-title").textContent = t.name;
+
+      const activeStageNames = t.cols.map((c) => stages[c].short).join(" • ");
+      document.getElementById("insp-content").innerHTML = `
+        <div class="insp-card">
+          <div>
+            <div class="insp-step mono">EMBODIED HAT / MODE</div>
+            <div class="insp-card-title">${t.role}</div>
+            <p class="insp-card-body">${t.summary}</p>
+          </div>
+          <div class="insp-foot mono">User Toolbelt</div>
+        </div>
+        <div class="insp-card">
+          <div>
+            <div class="insp-step mono">PLUGS INTO STAGES</div>
+            <div class="insp-card-title" style="color:var(--primary);">${activeStageNames}</div>
+            <p class="insp-card-body">Highlighted above in the matrix. Because skills communicate via durable files on disk (or read-only whiteboard inspection), invoke this mid-chat or in a fresh side chat with zero state corruption.</p>
+          </div>
+          <div class="insp-foot mono">Zero Prompt-Glue</div>
+        </div>
+        <div class="insp-card">
+          <div>
+            <div class="insp-step mono">WHY IT LIVES IN THE USER BUCKET</div>
+            <div class="insp-card-title">Orthogonal to Linear Stage Order</div>
+            <p class="insp-card-body">Linear columns push artifacts forward (0 → 7). User-bucket tools let you pause, map legacy code, stress-test risks, align humans, or distill lessons whenever reality gets messy.</p>
+          </div>
+          <div class="insp-foot mono">Invoke On-Demand</div>
+        </div>
+      `;
+    }
+
+    function updateToolPillStyles() {
+      document.querySelectorAll(".tool-pill").forEach((btn) => {
+        btn.classList.toggle("selected", btn.getAttribute("data-tool") === activeTool);
+      });
+    }
+
+    const lensDescriptions = {
+      all: `<strong>Full Blueprint:</strong> Shows all 8 Greenfield/App stages (0–7) plus Day-2 Change Management. Click any column or Anytime Tool pill to inspect.`,
+      greenfield: `<strong>Greenfield Flow (0 → 7):</strong> Starts from a raw hunch in <code class="mono">sdlc-shape</code> (vision.md) → <code class="mono">sdlc-product</code> (product.md) and marches cleanly through Stage 7.`,
+      brownfield: `<strong>Existing Application / Brownfield Flow:</strong> Skips Stages 0 &amp; 1 (no duplicate vision/product docs!). Pair <code class="mono">codebase-xray</code> with Stage 2 Feature ADRs + Choice B Feature Folders (<code class="mono">docs/features/F0X/</code>).`,
+      increment: `<strong>Per-Increment Execution Loop (3 → [4 ⇄ 5 ⇄ 6]):</strong> Stage 3 slices work into ordered increments (<code class="mono">inc-01..inc-0N</code>). Stages 4 (Design), 5 (Implement), and 6 (Verify) cycle tightly one increment at a time until 100% green.`,
+      ripple: `<strong>Day-2 Entry-Hat Ripple Rule (<code class="mono">sdlc-change</code>):</strong> Faded columns on the left stay 100% untouched! Change enters at the highest invalidated stage and ripples surgically rightward through code, tests, and runbooks.`
+    };
+
+    document.querySelectorAll(".lens-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeLens = btn.getAttribute("data-lens");
+        activeTool = null;
+        updateToolPillStyles();
+
+        document.querySelectorAll(".lens-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.getElementById("lens-desc").innerHTML = lensDescriptions[activeLens];
+
+        const rippleCtrl = document.getElementById("ripple-controls");
+        if (activeLens === "ripple") {
+          rippleCtrl.classList.add("visible");
+          selectedCol = 8;
+          renderInspectorStage(8);
+        } else {
+          rippleCtrl.classList.remove("visible");
+          renderInspectorStage(selectedCol);
+        }
+        applyColumnVisuals();
+      });
+    });
+
+    document.querySelectorAll(".ripple-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        rippleEntry = Number(btn.getAttribute("data-entry"));
+        document.querySelectorAll(".ripple-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        renderInspectorStage(rippleEntry);
+        applyColumnVisuals();
+      });
+    });
+
+    document.querySelectorAll(".tool-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-tool");
+        if (activeTool === key) {
+          activeTool = null;
+          updateToolPillStyles();
+          renderInspectorStage(selectedCol);
+          applyColumnVisuals();
+        } else {
+          activeTool = key;
+          updateToolPillStyles();
+          renderInspectorTool(key);
+          applyColumnVisuals();
+        }
+      });
+    });
+
+    renderMatrix();
+    renderInspectorStage(0);
+  </script>
+</body>
+</html>

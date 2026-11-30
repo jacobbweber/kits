@@ -1,6 +1,6 @@
 # Modular Agentic SDLC Skill Framework (`sdlc-skill-framework/`)
 
-This package bundles the 8-stage Software Development Lifecycle (Stages 0–7), Day-2 Change Management (`sdlc-change`), a Read-Only Gray-Area Thinking Partner (`sdlc-coach`), and an optional Smart Stage Router (`sdlc-next`) as **self-contained, progressive-disclosure Agent Skills (`SKILL.md`)**—with zero dependency on IDE-specific `.prompt.md` shims.
+This package bundles the 8-stage Software Development Lifecycle (Stages 0–7), Day-2 Change Management (`sdlc-change`), a Read-Only Gray-Area Thinking Partner (`sdlc-coach`), an optional Smart Stage Router (`sdlc-next`), and two Manual-Only Visual Architecture Companions (`sdlc-design-canvas`, `sdlc-uml-components`) as **self-contained, progressive-disclosure Agent Skills (`SKILL.md`)**—with zero dependency on IDE-specific `.prompt.md` shims.
 
 ---
 
@@ -29,11 +29,14 @@ Switch seamlessly between learning/co-designing, fast shipping, and pausing to t
 
 ## Directory Layout
 
+> **Visual Architecture Reference:** Open [`sdlc-blueprint.html`](./sdlc-blueprint.html) in any browser for an interactive 6-layer × 9-stage blueprint, cross-cutting toolbelt map, and Day-2 Entry-Hat Ripple simulator (100% offline, zero external dependencies).
+
 ```text
 sdlc-skill-framework/
 ├── README.md                                               # Setup, workflow & optional helper prompts (this file)
 ├── instructions.md                                         # Global rules (Co-Design vs. Express, Core Laws, 75–90% STE)
-└── skills/                                                 # Self-contained Open Agent Skills (11 skills)
+├── sdlc-blueprint.html                                     # Interactive 6-layer × 9-stage visual blueprint & mindmap
+└── skills/                                                 # Self-contained Open Agent Skills (13 skills)
     ├── sdlc-shape/                                         # Stage 0: Product shaping & split-testing (+ vision.template.md)
     ├── sdlc-product/                                       # Stage 1: Product specification (+ product.template.md)
     ├── sdlc-architecture/                                  # Stage 2: Architecture & ADRs (+ architecture, adr & tech-ref templates)
@@ -44,7 +47,9 @@ sdlc-skill-framework/
     ├── sdlc-operate/                                       # Stage 7: Day-2 operations runbook (+ operations-runbook.template.md)
     ├── sdlc-change/                                        # Day-2: Entry-Hat triage & surgical ripple updates
     ├── sdlc-coach/                                         # Gray-area whiteboard coach (read-only by default)
-    └── sdlc-next/                                          # Optional smart router: detects repo state & runs next stage
+    ├── sdlc-next/                                          # Optional smart router: detects repo state & runs next stage
+    ├── sdlc-design-canvas/                                 # Manual-only visual Design vs. Eng canvas (HTML / Obsidian .canvas)
+    └── sdlc-uml-components/                                # Manual-only UML 2 Lollipop & Socket component diagram (SVG / PlantUML / MD)
 ```
 
 ---
@@ -87,3 +92,5 @@ Use these optional human-friendly prompts in any chat window (invoke by `/skill-
 | **Day-2 (`sdlc-change`)** | `"Use sdlc-change to run an Entry-Hat impact triage on this change and ripple surgical updates downward: [describe feature/bug/shift]"` |
 | **Coach (`sdlc-coach`)** | `"Use sdlc-coach in read-only whiteboard mode—do not edit files. Help me untangle / sort / sanity-check: [question, idea dump, or 'where was I?']"` |
 | **Router (`sdlc-next`)** | `"Use sdlc-next to inspect the repo artifacts on disk, detect the next unfinished SDLC stage or Increment, and walk me through it."` |
+| **Visual Canvas (`sdlc-design-canvas`)** *(Manual-Only)* | `"/sdlc-design-canvas html spec [docs/features/F0X/inc-0Y.md] — Project layers, Design vs. Engineering pieces, puzzle-piece seams, breakage notes, and flows."` |
+| **UML 2 Seams (`sdlc-uml-components`)** *(Manual-Only)* | `"/sdlc-uml-components svg-html [docs/features/F0X/inc-0Y.md] — Generate a UML 2 Lollipop & Socket component diagram showing provided/required interfaces and substitution seams."` |

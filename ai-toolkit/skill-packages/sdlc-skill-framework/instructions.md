@@ -57,3 +57,5 @@ Activate the matching workspace skill under `skills/` (or `.github/skills/`):
 - **`sdlc-change`**: Day-2 — Entry-Hat impact triage and surgical ripple updates across existing artifacts.
 - **`sdlc-coach`**: Gray-Area Thinking Partner *(Read-Only Whiteboard)* — Pause anytime to untangle concepts via failure-first & negative-space framing, sort idea surges into 3 buckets, separate facts from open questions, audit AI drift, or re-orient after time away.
 - **`sdlc-next`**: Optional Smart Stage Router — Inspects workspace artifacts on disk in a fresh chat and routes to the next unfinished SDLC stage skill.
+- **`sdlc-design-canvas`** *(Manual-Only — `disable-model-invocation: true`)*: Interactive visual Stage 4 Design & Engineering canvas (HTML or Obsidian `.canvas`) separating conceptual layers from repo folders, Design from Engineering, seams, failure modes, and flow traces.
+- **`sdlc-uml-components`** *(Manual-Only — `disable-model-invocation: true`)*: Strict UML 2 Component Diagram ("Lollipop & Socket") generator mapping provided/required interfaces, assembly connectors, ports, and substitution seams (SVG/HTML, PlantUML, or Markdown).

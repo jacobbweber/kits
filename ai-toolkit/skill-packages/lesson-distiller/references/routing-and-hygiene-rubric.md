@@ -45,6 +45,7 @@ Create a brand-new skill **only** when the lesson is a **repeatable multi-step w
 
 | Artifact | Target Size | Hard Ceiling | Action When Exceeded |
 | :--- | :---: | :---: | :--- |
+| `companion.md` / Global Persona Rules | `40–70` lines | **`80` lines** | Enforce Two-File Split: keep imperative rules in `companion.md`, move rationale/citations/setup to sibling `README.md`. |
 | `AGENTS.md` / `instructions.md` | `40–100` lines | **`150` lines** | Run `Prune` mode; move deep details to `docs/` and keep 1-line index pointers. |
 | `skills/<slug>/SKILL.md` | `60–120` lines | **`150` lines** | Move heavy tables, templates, and rubrics to `references/` (Level-3 disclosure). |
 | `docs/solutions/<slug>.md` | `20–45` lines | **`60` lines** | Split into two atomic notes if covering two unrelated gotchas. |
@@ -63,6 +64,7 @@ Before writing a lesson into a personal toolkit or outputting a **Sanitized Port
 6. **Tracking & Governance IDs:** Application IDs, BA/AS codes, Jira/ServiceNow ticket prefixes, internal compliance policy numbers.
 7. **Credentials & Payloads:** Tokens, API keys, passwords, certificates, auth headers, real log excerpts.
 8. **Proprietary Business Data:** Customer names, internal pricing, internal SLA metrics, proprietary schemas.
+9. **Public-Safe Personal & Harness Locks *(Personal Companion / Public GitHub Exports)*:** Author first names/handles, personal clinical or identity labels (reframe as universal cognitive/learning mechanics), and vendor AI harness brand names.
 
 Replace any scrubbed identifier with clear generic placeholders (`<org>`, `<service>`, `<tenant>`, `https://api.example.test`, `team-alpha`) while preserving 100% of the generic technical pattern.
 
