@@ -23,7 +23,9 @@ Switch seamlessly between learning/co-designing, fast shipping, and pausing to t
 
 1. **Zero Context-Window Bloat (Progressive Disclosure):** Only lightweight skill descriptions sit in memory until a stage activates, keeping full focus on the active discipline, its **Craft Heuristics**, and its bundled template.
 2. **Zero Prompt-Glue Lock-In:** Every stage skill owns its own **Upstream Context Recovery** rules and templates. Stages never depend on `.prompt.md` shims to communicate—artifacts on disk (`vision.md` → `product.md` → `architecture.md` & ADRs → `docs/features/...` → `src/` → `tests/` → `docs/operations-runbook.md`) are the shared contract.
-3. **Greenfield & Existing-App Aware:** Runs Stages 0–7 on brand-new projects, or starts cleanly at Feature ADRs + Feature Folders (`docs/features/F01-*/`) inside existing applications that already have `AGENTS.md` or `docs/architecture.md`.
+3. **Greenfield & Existing-App Aware:** Runs Stages 0–7 on brand-new projects, or starts cleanly at Feature ADRs + Feature Folders (`docs/features/F01-*/`) inside existing applications where you own the boundaries end-to-end.
+
+> **Shared-Authority / Enterprise Brownfield Repo?** When you are still learning an existing codebase, product/security/platform leads own sign-off, unknowns need bounded **Spikes**, or work ships one PR-sized ticket at a time, grab [`work-breakdown`](../work-breakdown/README.md) instead of locking upfront Stage 0–4 specs.
 
 ---
 
