@@ -32,32 +32,32 @@ workshop-taxonomy/
 Creates all missing `workshop/` directories and writes `<workshop>/README.md` (unless `--no-readme` is passed), **without** copying `.gitkeep` files or touching any existing folders already inside `D:\workshop` or `~/workshop`:
 
 ```powershell
-# Windows (PowerShell) — e.g. from inside D:\workshop\kits or anywhere kits is cloned:
-python .\templates\workshop-taxonomy\init_workshop.py --target "D:\workshop"
+# Windows (PowerShell) — e.g. from inside D:\workshop\development\kits or anywhere kits is cloned:
+python .\scaffolds\workshop-taxonomy\init_workshop.py --target "D:\workshop"
 ```
 
 ```bash
 # Linux / macOS:
-python3 ./templates/workshop-taxonomy/init_workshop.py --target "$HOME/workshop"
+python3 ./scaffolds/workshop-taxonomy/init_workshop.py --target "$HOME/workshop"
 ```
 
 Preview changes first without writing anything:
 ```powershell
-python .\templates\workshop-taxonomy\init_workshop.py --target "D:\workshop" --dry-run
+python .\scaffolds\workshop-taxonomy\init_workshop.py --target "D:\workshop" --dry-run
 ```
 
 ### Option 2: Direct Copy *(Fresh Machine Without Python)*
 
-- **File Explorer / Finder:** Copy and paste `templates/workshop-taxonomy/workshop` directly into `D:\` (creating `D:\workshop`) or your home folder `~/` (creating `~/workshop`). *(Each empty subfolder includes a 0-byte `.gitkeep` so Git preserves the folders on clone.)*
+- **File Explorer / Finder:** Copy and paste `scaffolds/workshop-taxonomy/workshop` directly into `D:\` (creating `D:\workshop`) or your home folder `~/` (creating `~/workshop`). *(Each empty subfolder includes a 0-byte `.gitkeep` so Git preserves the folders on clone.)*
 
 **PowerShell (Windows):**
 ```powershell
 # Copy the whole workshop/ folder onto D:\ (or merge contents into an existing D:\workshop):
-Copy-Item -Path ".\templates\workshop-taxonomy\workshop" -Destination "D:\" -Recurse
+Copy-Item -Path ".\scaffolds\workshop-taxonomy\workshop" -Destination "D:\" -Recurse
 ```
 
 **Bash (Linux / macOS):**
 ```bash
 # Copy workshop/ directly into $HOME (safe no-clobber if ~/workshop already exists):
-cp -rn ./templates/workshop-taxonomy/workshop "$HOME/"
+cp -rn ./scaffolds/workshop-taxonomy/workshop "$HOME/"
 ```

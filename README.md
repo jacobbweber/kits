@@ -1,35 +1,87 @@
-# Kits
+# Kits (`kits/`)
 
-A single, safe, scalable stockpile of reusable **toolkits, templates, scaffolding, agentic skills, prompts, instructions, scripts, and configs** spanning enterprise production work, POCs, labs, demos, infrastructure, AI workflows, and personal/home projects.
+Portable, public-repo-safe stockpile of self-contained **MCP capability packs, AI agent skills/personas, workspace & repository scaffolds, and engineering field guides**—designed to be cloned anywhere and **copied** cleanly into whichever host, AI harness, or repository needs them.
 
-> **Organization & AI Intake Rules:** See [`AGENTS.md`](./AGENTS.md) for directory conventions, package boundary rules, and how to add or clean up new kits.
+> **AI & Maintainer Rules:** See [`AGENTS.md`](./AGENTS.md) for atomic package boundary rules, public-repo sanitization, and intake checks.
 
 ---
 
-## Current Catalog
+## Directory Tree
 
-| Kit / Package | Location | Type | Description |
-|---|---|---|---|
-| **SDLC Skill Framework** | [`ai-toolkit/skill-packages/sdlc-skill-framework/`](./ai-toolkit/skill-packages/sdlc-skill-framework/README.md) | Multi-Skill Suite | Self-contained 13-skill Agentic SDLC suite (Stages 0–7 starting with `sdlc-shape`, Day-2 `sdlc-change`, read-only `sdlc-coach`, optional `sdlc-next` router, plus manual-only visual companions `sdlc-design-canvas` and `sdlc-uml-components`) with Craft Heuristics and 75–90% STE rules. |
-| **Work Breakdown (`work-breakdown`)** | [`ai-toolkit/skill-packages/work-breakdown/`](./ai-toolkit/skill-packages/work-breakdown/README.md) | Agent Skill | Evidence-driven brownfield & shared-authority work breakdown (`goal`, `map`, `refine`, `reconcile`, `implement`): separates confirmed facts/proposals/unknowns, cites reference implementations, routes blockers to bounded spikes, and ships one approved ticket at a time (+ 4 templates & 5 standalone prompts). |
-| **Explainer Video Scriptwriter** | [`ai-toolkit/skill-packages/explainer-video-scriptwriter/`](./ai-toolkit/skill-packages/explainer-video-scriptwriter/README.md) | Agent Skill | Produces high-engagement visual explainer video scripts (Vox, Kurzgesagt, 3Blue1Brown, Shorts) as a 2-column VO + visual/editing cue table. |
-| **OODA Loop (`ooda-loop`)** | [`ai-toolkit/skill-packages/ooda-loop/`](./ai-toolkit/skill-packages/ooda-loop/README.md) | Agent Skill | Adapts John Boyd's OODA Loop for situational sensemaking, assumption-testing, and context-calibrated action (`Probe`, `Surface`, `Document`, `Propose & Gate`, `Execute`). |
-| **Lesson Distiller (`lesson-distiller`)** | [`ai-toolkit/skill-packages/lesson-distiller/`](./ai-toolkit/skill-packages/lesson-distiller/README.md) | Agent Skill | Post-session retrospective & procedural memory distiller (`Distill` + `Prune` modes) with a 6-tier Smallest Right Home routing ladder, anti-bloat budgets, and Work-to-Personal sanitization gate. |
-| **Stakeholder Brief (`stakeholder-brief`)** | [`ai-toolkit/skill-packages/stakeholder-brief/`](./ai-toolkit/skill-packages/stakeholder-brief/README.md) | Agent Skill | Converts messy technical context or brain-dumps into calm BLUF async updates, 1-page SCQA/Minto decision memos with trade-offs, or team-routed discovery question sheets. |
-| **Codebase X-Ray (`codebase-xray`)** | [`ai-toolkit/skill-packages/codebase-xray/`](./ai-toolkit/skill-packages/codebase-xray/README.md) | Agent Skill | Strictly read-only brownfield software archaeology: C4 top-down map, Doc-vs-Code drift audit, single end-to-end packet trace, Michael Feathers seams, and Green/Yellow/Red risk zones. |
-| **Feature Fit Review (`feature-fit-review`)** | [`ai-toolkit/skill-packages/feature-fit-review/`](./ai-toolkit/skill-packages/feature-fit-review/README.md) | Agent Skill | Checks an external feature draft, spec, or ADR set against a live codebase, repo rules, and external platform limits—building a claim ledger, gating findings, and rewriting approved copies in repo conventions without altering source drafts. |
-| **Pre-Mortem (`pre-mortem`)** | [`ai-toolkit/skill-packages/pre-mortem/`](./ai-toolkit/skill-packages/pre-mortem/README.md) | Agent Skill | Strictly read-only adversarial pre-ship stress test combining Gary Klein's Obituary, FMEA × STRIDE threat/reliability analysis, and Tiger/Paper-Tiger/Elephant triage. |
-| **Skill Forge (`skill-forge`)** | [`ai-toolkit/skill-packages/skill-forge/`](./ai-toolkit/skill-packages/skill-forge/README.md) | Agent Skill | Portable skill authoring, hardening, deterministic validation (`scaffold_skill.py`, `validate_skill.py`), and `RED → GREEN → REFACTOR` subagent pressure testing. |
-| **MCP Server Builder (`mcp-server-builder`)** | [`ai-toolkit/skill-packages/mcp-server-builder/`](./ai-toolkit/skill-packages/mcp-server-builder/README.md) | Agent Skill | Designs, implements, and smoke-tests MCP servers in Python (`FastMCP`) or TypeScript (`stdio` & Streamable HTTP, OAuth 2.1, context budgets, `mcp_smoke_inspector.py`). |
-| **3-Tool MCP Meta-Broker (`mcp-meta-broker`)** | [`ai-toolkit/capability-packs/mcp-meta-broker/`](./ai-toolkit/capability-packs/mcp-meta-broker/README.md) | Capability Pack (Skill + MCP) | Zero-dependency Python 3.12 dynamic MCP router (`list_packs`, `open_pack`, `call_pack_tool`) federating local `stdio` and remote Streamable HTTP packs in ~250 static tokens with 100% KV-cache preservation and hot-reloaded `packs.json`. |
-| **MCP Pack Authoring (`mcp-pack-authoring`)** | [`ai-toolkit/capability-packs/mcp-pack-authoring/`](./ai-toolkit/capability-packs/mcp-pack-authoring/README.md) | Capability Pack (Skill + CLI) | Scaffolds, mechanically verifies, and registers **5-Rule Self-Documenting MCP Packs** (`<pack>://guide` resource, fallback guide tool, mode tiers `read_only`/`standard`/`full`, and 2-step `ConfirmationStore`). |
-| **Knowledge Wiki 3.0 (`knowledge-wiki`)** | [`ai-toolkit/capability-packs/knowledge-wiki/`](./ai-toolkit/capability-packs/knowledge-wiki/README.md) | Capability Pack (Skill + MCP) | Co-owned 4-folder pure-Markdown Knowledge Warehouse & `wiki-mcp` server with 12 governed templates, rebuildable SQLite FTS5 + 2-hop ontology bridges, deliberate overlap synthesis, and revision lineage. |
-| **Companion Soul & Memory (`companion-memory`)** | [`ai-toolkit/capability-packs/companion-memory/`](./ai-toolkit/capability-packs/companion-memory/README.md) | Capability Pack (Skill + MCP) | App-agnostic Companion Soul (`IDENTITY.md` + selectable `souls/*.md`), persistent User Memory (`MEMORY.md`), active priorities, lessons, Executive Check-In, and Turn-0 `soul_pulse.json` sync via `memory-mcp`. |
-| **Webapp Playwright Testing (`webapp-playwright-testing`)** | [`ai-toolkit/skill-packages/webapp-playwright-testing/`](./ai-toolkit/skill-packages/webapp-playwright-testing/README.md) | Agent Skill | Live browser UI reconnaissance, console/network error capture, and Windows/POSIX multi-server lifecycle management (`with_server.py`) with Python Playwright. |
-| **Code Review Response (`code-review-response`)** | [`ai-toolkit/skill-packages/code-review-response/`](./ai-toolkit/skill-packages/code-review-response/README.md) | Agent Skill | Non-sycophantic inbound PR review triage: verifies reviewer claims against live callers and git history, blocks YAGNI creep, and applies verified fixes sequentially. |
-| **Git Worktree Isolation (`git-worktree-isolation`)** | [`ai-toolkit/skill-packages/git-worktree-isolation/`](./ai-toolkit/skill-packages/git-worktree-isolation/README.md) | Agent Skill | Full Git worktree lifecycle (`Create`, `Inspect`, `Teardown`) with `.gitignore` safety checks, polyglot lockfile bootstrap, and dirty-tree guards (`worktree_manager.py`). |
-| **Media Transcript Extractor (`media-transcript-extractor`)** | [`ai-toolkit/skill-packages/media-transcript-extractor/`](./ai-toolkit/skill-packages/media-transcript-extractor/README.md) | Agent Skill | Cross-platform `yt-dlp` caption extractor and rolling-caption WebVTT/SRT deduplicator (`extract_transcript.py`) outputting clean `.txt` or timestamped `.md`. |
-| **Companion Instructions (`companion.md`)** | [`ai-toolkit/instructions/companion/`](./ai-toolkit/instructions/companion/README.md) | Portable Persona / Instructions | Lean, vendor-agnostic AI collaboration constitution grounded in cognitive load theory, productive failure, psychological safety + candor, propose-first momentum, and idea containment (`Now` / `Next` / `Not Yet`). |
-| **GitHub Repo Hygiene (`github-repo-hygiene`)** | [`templates/github-repo-hygiene/`](./templates/github-repo-hygiene/README.md) | Repo Template Kit | Drop-in `.github/` collaboration pack (`card.yml` autonomous work card, Story/Bug/Epic Issue Forms, PR template with 2-Min Human Verification Runbook, declarative `labels.yml`), polyglot `.gitignore`, and `CHANGELOG.md`. |
-| **Workshop Workspace Taxonomy (`workshop-taxonomy`)** | [`templates/workshop-taxonomy/`](./templates/workshop-taxonomy/README.md) | Workspace Scaffold Kit | Cross-platform single-root `workshop/` folder skeleton (`development/`, `sandbox/`, `scratch/`, `services/{prod,qa}/`, `archive/`, `trash/`), 5-Second Sorting Test `README.md`, and idempotent Python bootstrapper (`init_workshop.py`). |
-| **From Feature to Code (`feature-to-code`)** | [`engineering/field-guides/feature-to-code/`](./engineering/field-guides/feature-to-code/README.md) | Engineering Field Guide | Human-first software engineering guidebook & 60-second desk triage card bridging linear scripting to black-box components (`public` vs. `private` seams), `Read` vs. `Ask` vs. `Spike` triage, the 5 universal feature seams, and Rolling-Wave PR ordering. |
+Every kit sits at a uniform **2-level path** (`kits/<bucket>/<kit-name>/`) sorted by **where and how you install or use it**—never split by topic ("AI vs. engineering") or internal file format:
+
+```text
+kits/
+├── README.md          # 5-Second Sorting Test & master catalog (this file)
+├── AGENTS.md          # Atomic boundary, sanitization & intake rules for AI agents
+├── mcp-packs/         # MCP backend servers & pack tooling (+ bundled client plugins)
+├── agent-kits/        # Agent skills, multi-skill suites & portable personas
+├── scaffolds/         # Host filesystem & Git repository starter skeletons
+└── guides/            # Human-first engineering field guides & desk cards
+```
+
+---
+
+## The 5-Second Sorting Test
+
+When creating or looking for a kit, run down this checklist from top to bottom and stop at the **first "Yes"**:
+
+| # | Question | Bucket | Typical Copy / Install Target | Boundary Rule |
+| :---: | :--- | :--- | :--- | :--- |
+| **1** | **Does it run as (or scaffold/manage) an MCP backend server / capability pack?** | [`mcp-packs/`](./mcp-packs/) | `~/workshop/services/prod/mcp-hub/packs/<kit>/` *(+ `~/.gemini/config/plugins/` if it ships a client `plugin/`)* | Keep matching client `plugin/`, `SKILL.md`, and server `scripts/` together inside the same pack folder. |
+| **2** | **Do I load it into an AI harness (`~/.gemini`, `.agents/`, `.claude/`) to give an agent a workflow, skill, or persona?** | [`agent-kits/`](./agent-kits/) | `.agents/skills/<kit>/`, `~/.gemini/config/AGENTS.md`, or `~/.gemini/config/plugins/` | Self-contained (`SKILL.md` + `references/` + `scripts/`); zero `.prompt.md` wrapper shims. |
+| **3** | **Do I stamp/copy its files onto a host or Git repo to bootstrap folder structure, `.github/` configs, or boilerplate?** | [`scaffolds/`](./scaffolds/) | Host root (`~/workshop`, `D:\workshop`) or target repo root (`.github/`, `.gitignore`) | Idempotent bootstrap scripts or drop-in `files/` trees with zero personal identifiers. |
+| **4** | **Is it a human-first field guide, playbook, or desk reference meant primarily for people to read?** | [`guides/`](./guides/) | Read directly or share with teammates | Standalone Markdown / diagrams with concrete failure-first examples. |
+
+### Anti-Sprawl Guardrails
+1. **Stockpile, Not Live Runtime:** Always **copy** kits into their target host/repo location—never point live daemons or global configs directly at a `kits/` Git checkout.
+2. **Never Split One Capability Across Buckets:** If an MCP pack ships a client plugin (`mcp-packs/companion-memory/plugin/`), or a skill ships helper scripts and templates, everything stays inside `kits/<bucket>/<kit-name>/`.
+3. **Fixed Top-Level Buckets (`kits/<bucket>/<kit-name>/`):** Do not add nested intermediate folders (`skill-packages/`, `field-guides/`, etc.)—every kit's `README.md` lives two steps from root.
+
+---
+
+## Catalog
+
+### 1. MCP Capability Packs (`mcp-packs/`)
+
+| Kit | Location | Type | Description |
+| :--- | :--- | :--- | :--- |
+| **3-Tool MCP Meta-Broker** | [`mcp-packs/mcp-meta-broker/`](./mcp-packs/mcp-meta-broker/README.md) | MCP Router + Skill | Zero-dependency Python 3.12 dynamic MCP router (`list_packs`, `open_pack`, `call_pack_tool`) federating local `stdio` and remote Streamable HTTP packs in ~250 static tokens with 100% KV-cache preservation and hot-reloaded `packs.json`. |
+| **Companion Soul & Memory** | [`mcp-packs/companion-memory/`](./mcp-packs/companion-memory/README.md) | MCP Server + Plugin + Skill | App-agnostic Companion Soul (`IDENTITY.md` + `souls/*.md`), Dual-Tier Bi-Temporal User Memory (`MEMORY.md` + `ARCHIVE.md`), priorities, lessons, Executive Check-In (`memory-mcp` v2), and portable Antigravity client `plugin/` (Turn-0 `SessionStart` wakeup hook + auto-write rules). |
+| **Knowledge Wiki 3.0** | [`mcp-packs/knowledge-wiki/`](./mcp-packs/knowledge-wiki/README.md) | MCP Server + Skill | Co-owned 4-folder pure-Markdown Knowledge Warehouse & `wiki-mcp` server with 12 governed templates, rebuildable SQLite FTS5 + 2-hop ontology bridges, deliberate overlap synthesis, and revision lineage. |
+| **MCP Pack Authoring** | [`mcp-packs/mcp-pack-authoring/`](./mcp-packs/mcp-pack-authoring/README.md) | Pack Scaffolder + Skill | Scaffolds, mechanically verifies, and registers **5-Rule Self-Documenting MCP Packs** (`<pack>://guide` resource, fallback guide tool, mode tiers `read_only`/`standard`/`full`, and 2-step `ConfirmationStore`). |
+
+### 2. Agent Kits — Skills, Suites & Personas (`agent-kits/`)
+
+| Kit | Location | Type | Description |
+| :--- | :--- | :--- | :--- |
+| **Companion Instructions** | [`agent-kits/companion/`](./agent-kits/companion/README.md) | Portable Persona | Lean, vendor-agnostic AI collaboration constitution (`companion.md`) grounded in cognitive load theory, productive failure, psychological safety + candor, propose-first momentum, and idea containment (`Now` / `Next` / `Not Yet`). |
+| **SDLC Skill Framework** | [`agent-kits/sdlc-skill-framework/`](./agent-kits/sdlc-skill-framework/README.md) | Multi-Skill Suite | Self-contained 13-skill Agentic SDLC suite (Stages 0–7 starting with `sdlc-shape`, Day-2 `sdlc-change`, read-only `sdlc-coach`, optional `sdlc-next` router, plus visual companions `sdlc-design-canvas` and `sdlc-uml-components`). |
+| **Work Breakdown** | [`agent-kits/work-breakdown/`](./agent-kits/work-breakdown/README.md) | Agent Skill | Evidence-driven brownfield & shared-authority work breakdown (`goal`, `map`, `refine`, `reconcile`, `implement`): separates confirmed facts/proposals/unknowns, routes blockers to bounded spikes, and ships one approved ticket at a time. |
+| **Design Canvas** | [`agent-kits/design-canvas/`](./agent-kits/design-canvas/README.md) | Agent Skill | Turns feature specs, PR diffs, or codebase modules into interactive offline HTML or Obsidian `.canvas` architecture maps separating conceptual layers (`WHY` + `🧩` contract seams) from folder scaffolding (`WHERE`). |
+| **Codebase X-Ray** | [`agent-kits/codebase-xray/`](./agent-kits/codebase-xray/README.md) | Agent Skill | Strictly read-only brownfield software archaeology: C4 top-down map, Doc-vs-Code drift audit, single end-to-end packet trace, Michael Feathers seams, and Green/Yellow/Red risk zones. |
+| **Feature Fit Review** | [`agent-kits/feature-fit-review/`](./agent-kits/feature-fit-review/README.md) | Agent Skill | Checks an external feature draft, spec, or ADR set against a live codebase, repo rules, and platform limits—building a claim ledger, gating findings, and rewriting approved copies in repo conventions. |
+| **Pre-Mortem** | [`agent-kits/pre-mortem/`](./agent-kits/pre-mortem/README.md) | Agent Skill | Strictly read-only adversarial pre-ship stress test combining Gary Klein's Obituary, FMEA × STRIDE threat/reliability analysis, and Tiger/Paper-Tiger/Elephant triage. |
+| **OODA Loop** | [`agent-kits/ooda-loop/`](./agent-kits/ooda-loop/README.md) | Agent Skill | Adapts John Boyd's OODA Loop for situational sensemaking, assumption-testing, and context-calibrated action (`Probe`, `Surface`, `Document`, `Propose & Gate`, `Execute`). |
+| **Lesson Distiller** | [`agent-kits/lesson-distiller/`](./agent-kits/lesson-distiller/README.md) | Agent Skill | Post-session retrospective & procedural memory distiller (`Distill` + `Prune` modes) with a 6-tier Smallest Right Home routing ladder, anti-bloat budgets, and Work-to-Personal sanitization gate. |
+| **Code Review Response** | [`agent-kits/code-review-response/`](./agent-kits/code-review-response/README.md) | Agent Skill | Non-sycophantic inbound PR review triage: verifies reviewer claims against live callers and git history, blocks YAGNI creep, and applies verified fixes sequentially. |
+| **Stakeholder Brief** | [`agent-kits/stakeholder-brief/`](./agent-kits/stakeholder-brief/README.md) | Agent Skill | Converts messy technical context or brain-dumps into calm BLUF async updates, 1-page SCQA/Minto decision memos with trade-offs, or team-routed discovery question sheets. |
+| **Skill Forge** | [`agent-kits/skill-forge/`](./agent-kits/skill-forge/README.md) | Agent Skill + CLI | Portable skill authoring, hardening, deterministic validation (`scaffold_skill.py`, `validate_skill.py`), and `RED → GREEN → REFACTOR` subagent pressure testing. |
+| **MCP Server Builder** | [`agent-kits/mcp-server-builder/`](./agent-kits/mcp-server-builder/README.md) | Agent Skill + CLI | Designs, implements, and smoke-tests MCP servers in Python (`FastMCP`) or TypeScript (`stdio` & Streamable HTTP, OAuth 2.1, context budgets, `mcp_smoke_inspector.py`). |
+| **Git Worktree Isolation** | [`agent-kits/git-worktree-isolation/`](./agent-kits/git-worktree-isolation/README.md) | Agent Skill + CLI | Full Git worktree lifecycle (`Create`, `Inspect`, `Teardown`) with `.gitignore` safety checks, polyglot lockfile bootstrap, and dirty-tree guards (`worktree_manager.py`). |
+| **Webapp Playwright Testing** | [`agent-kits/webapp-playwright-testing/`](./agent-kits/webapp-playwright-testing/README.md) | Agent Skill + CLI | Live browser UI reconnaissance, console/network error capture, and Windows/POSIX multi-server lifecycle management (`with_server.py`) with Python Playwright. |
+| **Explainer Video Scriptwriter** | [`agent-kits/explainer-video-scriptwriter/`](./agent-kits/explainer-video-scriptwriter/README.md) | Agent Skill | Produces high-engagement visual explainer video scripts (Vox, Kurzgesagt, 3Blue1Brown, Shorts) as a 2-column VO + visual/editing cue table. |
+| **Media Transcript Extractor** | [`agent-kits/media-transcript-extractor/`](./agent-kits/media-transcript-extractor/README.md) | Agent Skill + CLI | Cross-platform `yt-dlp` caption extractor and rolling-caption WebVTT/SRT deduplicator (`extract_transcript.py`) outputting clean `.txt` or timestamped `.md`. |
+
+### 3. Host & Repository Scaffolds (`scaffolds/`)
+
+| Kit | Location | Type | Description |
+| :--- | :--- | :--- | :--- |
+| **Workshop Workspace Taxonomy** | [`scaffolds/workshop-taxonomy/`](./scaffolds/workshop-taxonomy/README.md) | Workspace Scaffold | Cross-platform single-root `workshop/` folder skeleton (`development/`, `sandbox/`, `scratch/`, `services/{prod,qa}/`, `archive/`, `trash/`), 5-Second Sorting Test `README.md`, and idempotent Python bootstrapper (`init_workshop.py`). |
+| **GitHub Repo Hygiene** | [`scaffolds/github-repo-hygiene/`](./scaffolds/github-repo-hygiene/README.md) | Repo Scaffold | Drop-in `.github/` collaboration pack (`card.yml` autonomous work card, Story/Bug/Epic Issue Forms, PR template with 2-Min Human Verification Runbook, declarative `labels.yml`), polyglot `.gitignore`, and `CHANGELOG.md`. |
+
+### 4. Engineering Guides (`guides/`)
+
+| Kit | Location | Type | Description |
+| :--- | :--- | :--- | :--- |
+| **From Feature to Code** | [`guides/feature-to-code/`](./guides/feature-to-code/README.md) | Engineering Field Guide | Human-first software engineering guidebook & 60-second desk triage card bridging linear scripting to black-box components (`public` vs. `private` seams), `Read` vs. `Ask` vs. `Spike` triage, the 5 universal feature seams, and Rolling-Wave PR ordering. |

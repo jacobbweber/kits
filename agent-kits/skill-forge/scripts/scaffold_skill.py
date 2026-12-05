@@ -3,7 +3,7 @@
 Scaffold a clean, portable, self-contained agent skill package.
 
 Examples:
-    python scripts/scaffold_skill.py my-new-skill --path ./ai-toolkit/skill-packages
+    python scripts/scaffold_skill.py my-new-skill --path ./agent-kits
     python scripts/scaffold_skill.py api-validator --path . --with-scripts --with-examples
 """
 

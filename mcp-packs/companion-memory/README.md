@@ -23,6 +23,13 @@ companion-memory/
 ├── SKILL.md                               # Progressive-disclosure Soul, Memory & Check-In skill (<= 150 lines)
 ├── references/
 │   └── soul-and-memory-contract.md        # v2 Markdown layout, Petrov salience, conflict rules & safety guards
+├── plugin/                                # Portable Antigravity client plugin (SessionStart wakeup + auto-write rules)
+│   ├── README.md                          # Cross-platform copy-install instructions (Linux, macOS, Windows)
+│   ├── plugin.json                        # Antigravity plugin manifest
+│   ├── hooks.json                         # Turn-0 SessionStart wakeup hook
+│   ├── rules/AGENTS.md                    # Event-driven auto-write + 1-line receipt & Wiki != Memory rules
+│   ├── scripts/                           # Polyglot `run-wakeup.cmd`, `session_wakeup.py` & `install_plugin.py`
+│   └── skills/companion-memory/           # Bundled check-in, tone-switch & salience curation skill
 └── scripts/
     ├── memory_schema.py                   # Constants, Petrov ACT-R salience, AnchorSignature & lexical clusters
     ├── memory_markdown.py                 # Pure-Markdown renderers, lossless parsers & comment stripper
@@ -58,9 +65,10 @@ python3 scripts/memory_manage.py --memory-dir ~/companion/memory log-episode \
 
 ## Installation
 
-Copy `companion-memory/` into your host packs directory or skill root:
-- **Host MCP Runtime:** `~/companion/packs/companion-memory/` (registered in `mcp-meta-broker`'s `packs.json`)
-- **Agent Skill Roots:** `.agents/skills/companion-memory/`, `.claude/skills/companion-memory/`, or `.cursor/skills/companion-memory/`
+Copy `companion-memory/` into your host packs directory, or install the bundled client plugin onto any workstation:
+- **Host MCP Runtime:** `~/workshop/services/prod/mcp-hub/packs/companion-memory/` (registered in `mcp-meta-broker`'s `packs.json`)
+- **Antigravity Client Plugin (Turn-0 Wakeup + Auto-Write Rules):** `python3 mcp-packs/companion-memory/plugin/scripts/install_plugin.py` (copies `plugin/` into `~/.gemini/config/plugins/companion-memory/`)
+- **Standalone Agent Skill Roots:** `.agents/skills/companion-memory/`, `.claude/skills/companion-memory/`, or `.cursor/skills/companion-memory/`
 
 ---
 

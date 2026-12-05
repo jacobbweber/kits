@@ -36,7 +36,7 @@ github-repo-hygiene/
 
 ### 1. Copy Into Target Repository Root
 ```powershell
-Copy-Item -Path ".\templates\github-repo-hygiene\files\*" -Destination "<target-repo>" -Recurse -Force
+Copy-Item -Path ".\scaffolds\github-repo-hygiene\files\*" -Destination "<target-repo>" -Recurse -Force
 ```
 Then update `<owner>/<repo>` inside `<target-repo>/.github/ISSUE_TEMPLATE/config.yml` (or delete `config.yml` if you do not keep specs in `docs/`).
 

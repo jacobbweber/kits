@@ -37,7 +37,7 @@ Use these **75–90% Simplified Technical English (STE)** skeletons during **Ste
 ### Portable Lesson Export (Sanitized)
 
 > **Sanitization Verified:** Checked against all 8 categories (0 employer names, internal hosts, app names, tenant paths, emails, ticket IDs, credentials, or proprietary data).
-> **Recommended Target in Personal Kit:** `[e.g., kits/ai-toolkit/skill-packages/<pkg>/SKILL.md OR new package <slug>]`
+> **Recommended Target in Personal Kit:** `[e.g., kits/agent-kits/<pkg>/SKILL.md OR new package <slug>]`
 > **Routing Tier:** `Tier [2 | 3 | 4 | 5]`
 
 ```markdown

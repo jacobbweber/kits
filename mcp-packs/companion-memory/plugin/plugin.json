@@ -1,0 +1,11 @@
+{
+  "name": "companion-memory",
+  "displayName": "Companion Memory",
+  "version": "2.0.0",
+  "description": "Turn-0 Soul & Memory wakeup hook, automatic milestone/lesson capture rules, and Executive Check-In skill for companion-memory v2 via mcp-meta-broker.",
+  "suggestedPrompts": [
+    "Run a plain-English executive check-in using companion-memory",
+    "Log a session handoff episode summarizing what we finished and the next step",
+    "Search our companion memory for past architectural lessons and preferences"
+  ]
+}

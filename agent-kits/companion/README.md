@@ -47,4 +47,4 @@ Paste the contents of [`companion.md`](./companion.md) into whichever global or 
 | **API / Custom System Prompts** | Load `companion.md` as the base persona block ahead of task- or domain-specific skills. |
 
 ### Pairing With Domain Skills
-Keep `companion.md` strictly about **how you think, teach, verify, and collaborate**. Keep domain procedures (SDLC stages, architecture diagrams, code reviews, testing scripts) inside modular skills under [`ai-toolkit/skill-packages/`](../../skill-packages/) so neither file bloats the other.
+Keep `companion.md` strictly about **how you think, teach, verify, and collaborate**. Keep domain procedures (SDLC stages, architecture diagrams, code reviews, testing scripts) inside sibling packages under [`agent-kits/`](../) so neither file bloats the other.

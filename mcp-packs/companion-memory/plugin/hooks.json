@@ -1,0 +1,11 @@
+{
+  "companion-memory-wakeup": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "\"./scripts/run-wakeup.cmd\"",
+        "timeout": 5
+      }
+    ]
+  }
+}

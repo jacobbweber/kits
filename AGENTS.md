@@ -4,60 +4,61 @@ Read and follow these rules before adding, moving, organizing, or refactoring an
 
 ---
 
-## Core Organization Rules
+## 1. Purpose & Portable Stockpile Rule *(Never a Live Runtime Mount)*
 
-### 1. Package Integrity & Strict Boundary Rule *(Non-Negotiable)*
-- **Every kit or package is a self-contained, atomic unit** that owns its internal directory layout (e.g., its own `templates/`, `references/`, `examples/`, `skills/`, `scripts/`, or `README.md`).
-- **Never assume a relationship between identically named folders at different levels.** If a package under `ai-toolkit/skill-packages/` has an internal `templates/` or `scripts/` folder, and the root (or another domain) also has a `templates/` or `scripts/` folder, they serve completely different purposes.
-- **Never break apart or cross-pollinate packages:**
-  - Do **not** extract a package's internal files into a generic root-level folder.
-  - Do **not** dump unrelated standalone artifacts inside an existing kit/package folder.
-  - Moving an entire package into a better parent category is fine—always keep the package intact.
-
-### 2. Fluid, Organic Growth *(No Empty Placeholders)*
-- This repository is intentionally **not** locked into a rigid upfront taxonomy; stored work spans unpredictable domains over time.
-- **Create folders only when real content arrives.** Never pre-create empty placeholder directories for future categories.
-- When adding something new:
-  1. Place it in an existing domain/category folder if one fits naturally.
-  2. Otherwise, create a clean, generalized domain folder (and artifact-type subfolder when warranted) that scales cleanly as sibling items arrive.
-
-### 3. General Structure Pattern & Naming
-Prefer a clean, predictable hierarchy:
-
-```text
-kits/
-└── <domain>/
-    └── <artifact-type>/          # Optional: use when a domain holds multiple asset types
-        └── <kit-or-package>/     # Self-contained unit with its own README.md
-```
-
-- **Naming:** Use lowercase `kebab-case` for all folders and files (except spec-mandated names like `README.md`, `SKILL.md`, `AGENTS.md`, `Dockerfile`, `Makefile`).
-- **Self-Documenting Kits:** Every multi-file kit or package must include its own `README.md` explaining what it is, how to install/use it, and any prerequisites.
-
-### 4. Skills-First & Zero Prompt-Glue Rule
-- **Skills are 100% self-contained (`SKILL.md` is the portable unit):** Every mode, shorthand hint, safety lock, and upstream context recovery step must live inside `SKILL.md` (and `references/`). Never ship IDE-specific `.prompt.md` wrapper shims inside skill packages.
-- **Zero prompt-based integration between skills:** Never wire two skills together through a loose prompt file. Skills communicate through durable workspace artifacts on disk or direct skill-name handoffs; if a router or orchestrator adds real workflow value (e.g., `sdlc-next`), package it as a complete, standalone `SKILL.md`.
-- **Prompts as optional human helpers:** Include copy-pasteable starter prompts inside a skill package's `README.md` (`## Optional Helper Prompts`) as reference conveniences for the user—never as required integration artifacts. Reserve `ai-toolkit/prompts/` strictly for standalone, non-skill prompts (e.g., raw system prompts or non-agent templates).
-
-#### Illustrative Example Domains *(Create Only When Needed)*
-| Domain Folder | Example Contents |
-|---|---|
-| `ai-toolkit/` | `skill-packages/`, `prompts/`, `instructions/`, `mcp-configs/`, `evals/` |
-| `infrastructure/` | Terraform/Bicep modules, Docker Compose stacks, Kubernetes manifests, CI/CD pipelines |
-| `scaffolding/` | Project starter kits, boilerplate repos, template generators |
-| `templates/` | Standalone document, ADR, runbook, or config templates (unrelated to package-internal templates) |
-| `scripts/` | Reusable PowerShell, Bash, or Python automation utilities |
-| `homelab/` | Personal/home network, media, IoT, or self-hosted stacks |
+- `kits/` is a **portable source stockpile** of self-contained packages you clone and **copy** into permanent target locations (e.g., `~/workshop/services/prod/mcp-hub/packs/`, `~/.gemini/config/plugins/`, `.agents/skills/`, or a target repo root).
+- **Never wire a live background service, daemon, or global harness config to execute directly out of a `kits/` checkout.** Editing, switching branches, or deleting a `kits/` checkout must never break a running host.
+- **100% Public-Repo Safe:** Never commit personal/employer hostnames, private LAN/Tailscale IPs, emails, tokens, ticket IDs, or environment secrets into any kit. Discover host endpoints dynamically at runtime from local user configs or environment variables.
 
 ---
 
-## AI Intake Workflow
+## 2. Fixed 4-Bucket Root & Uniform 2-Level Depth *(Non-Negotiable)*
 
-When the user provides raw material (a prompt, skill draft, script, config, or template) to add to `kits/`:
+Every kit lives at **exact 2-level depth**: `kits/<bucket>/<kit-name>/`—sorted strictly by **where and how the kit is installed or consumed**, never by subject matter ("AI vs. engineering") or internal file format:
 
-1. **Classify & Place:** Choose the best existing domain/artifact-type folder, or create a new generalized one if it represents a new domain. Never disturb unrelated packages.
-2. **Normalize & Polish:** Upgrade raw input into a clean, portable, reusable artifact:
-   - **Agent Skills:** Package with valid `SKILL.md` YAML frontmatter (`name`, `description`, `user-invocable`), keep all mode/routing logic inside `SKILL.md` (zero `.prompt.md` shims), move bulky tables/templates into `references/`, and include a concise package `README.md` with optional copy-paste helper prompts.
-   - **Templates / Scaffolding / Scripts:** Strip hardcoded personal or project-specific values, document inputs/variables, and include usage examples.
-3. **Preserve Boundaries:** Keep all files belonging to that kit together inside its own folder.
-4. **Update the Catalog:** Add or update the item's entry in [`README.md`](./README.md).
+```text
+kits/
+├── AGENTS.md          # AI intake & boundary rules (this file)
+├── README.md          # 5-Second Sorting Test & master catalog
+├── mcp-packs/         # 1. MCP backend servers & MCP pack tooling
+├── agent-kits/        # 2. Agent skills, multi-skill suites, plugins & portable personas
+├── scaffolds/         # 3. Host workspace & Git repository starter skeletons / config packs
+└── guides/            # 4. Human-first engineering field guides, playbooks & desk cards
+```
+
+### The 5-Second Sorting Test
+When adding or placing any kit, run down this checklist from `1` to `4` and stop at the **first "Yes"**:
+
+1. **Does it run as (or scaffold/manage) an MCP backend server / capability pack?** → **`mcp-packs/<kit-name>/`**
+2. **Do I load it into an AI harness (`~/.gemini`, `.agents/`, `.claude/`, system prompt) to give an agent a workflow, skill, plugin, or persona?** → **`agent-kits/<kit-name>/`**
+3. **Do I stamp/copy its files onto a host filesystem or Git repository to bootstrap folder structure, `.github/` hygiene, or boilerplate?** → **`scaffolds/<kit-name>/`**
+4. **Is it a human-first field guide, reference handbook, or desk card meant primarily for people to read?** → **`guides/<kit-name>/`**
+
+- **Do NOT invent new top-level folders or extra intermediate category layers** (`ai-toolkit/`, `skill-packages/`, `field-guides/`, etc.). Keep `kits/<bucket>/<kit-name>/` flat and predictable.
+
+---
+
+## 3. Atomic Package Integrity *(Never Split One Capability Across Buckets)*
+
+- **Every `<kit-name>/` directory is an atomic, self-contained unit** that owns all of its companion artifacts (`README.md`, `SKILL.md`, `scripts/`, `references/`, `templates/`, `examples/`, or client `plugin/`).
+- **Never split companion pieces of one capability into separate buckets:**
+  - *Example:* `mcp-packs/companion-memory/` owns **both** its backend MCP server (`scripts/memory_mcp_server.py`) **and** its matching client wakeup plugin (`plugin/`). Keeping them inside `mcp-packs/companion-memory/` ensures server schemas and client hooks/rules evolve together in one place.
+- **Never cross-pollinate or flatten internal folders:** An internal `templates/` or `scripts/` subfolder inside a kit belongs exclusively to that kit—never extract internal files out to root folders or share mutable files across sibling kits.
+- **Naming:** Use lowercase `kebab-case` for all kit folder names and files (except spec-mandated names like `README.md`, `SKILL.md`, `AGENTS.md`, `Dockerfile`, `Makefile`).
+
+---
+
+## 4. Skills-First & Zero Prompt-Glue Rule
+
+- **Skills are 100% self-contained (`SKILL.md` is the portable unit):** Every mode, shorthand hint, safety lock, and context-recovery step lives inside `SKILL.md` (and `references/`). Never ship IDE-specific `.prompt.md` wrapper shims.
+- **Zero prompt-based integration between skills:** Skills coordinate via durable workspace artifacts on disk or direct skill-name handoffs.
+- **Prompts as optional human helpers:** Include copy-pasteable starter prompts inside a kit's `README.md` (`## Optional Helper Prompts`) as human conveniences—never as required runtime glue.
+
+---
+
+## 5. AI Intake Checklist
+
+Whenever adding, upgrading, or renaming a kit:
+1. **Classify via the 5-Second Sorting Test** into `mcp-packs/`, `agent-kits/`, `scaffolds/`, or `guides/` at `kits/<bucket>/<kit-name>/`.
+2. **Sanitize & Polish:** Strip any personal/host-specific paths or identifiers, ensure a clear `README.md` (what it does, internal layout, copy/install commands), and validate `SKILL.md` frontmatter/links (`agent-kits/skill-forge/scripts/validate_skill.py`) when applicable.
+3. **Update the Catalog:** Add or update the kit's row in [`README.md`](./README.md).

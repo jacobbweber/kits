@@ -45,13 +45,13 @@ skill-forge/
 
 ```bash
 # Scaffold a new portable skill package
-python scripts/scaffold_skill.py my-skill-name --path ./ai-toolkit/skill-packages --with-scripts
+python scripts/scaffold_skill.py my-skill-name --path ./agent-kits --with-scripts
 
 # Validate a single skill (including strict vendor-portability check)
-python scripts/validate_skill.py ./ai-toolkit/skill-packages/my-skill-name --strict-portable
+python scripts/validate_skill.py ./agent-kits/my-skill-name --strict-portable
 
-# Validate every SKILL.md across an entire repository
-python scripts/validate_skill.py --all ./ai-toolkit/skill-packages --strict-portable
+# Validate every SKILL.md across a directory of agent kits
+python scripts/validate_skill.py --all ./agent-kits --strict-portable
 ```
 
 ---
