@@ -2,15 +2,15 @@
 @echo off
 setlocal
 set "SCRIPT_DIR=%~dp0"
-where py >nul 2>nul
-if %ERRORLEVEL% EQU 0 (
-    py -3 "%SCRIPT_DIR%session_wakeup.py"
-    exit /b %ERRORLEVEL%
-)
-where python >nul 2>nul
+python -c "import sys" >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
     python "%SCRIPT_DIR%session_wakeup.py"
-    exit /b %ERRORLEVEL%
+    exit /b 0
+)
+py -3 -c "import sys" >nul 2>nul
+if %ERRORLEVEL% EQU 0 (
+    py -3 "%SCRIPT_DIR%session_wakeup.py"
+    exit /b 0
 )
 echo {}
 exit /b 0
