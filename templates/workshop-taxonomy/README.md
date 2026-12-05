@@ -12,7 +12,7 @@ A portable, cross-platform **single-root workspace scaffold** (`~/workshop` on L
 workshop-taxonomy/
 ├── README.md                          # Kit overview & cross-platform setup guide (this file)
 ├── init_workshop.py                   # Idempotent Python 3.10+ bootstrapper (safe on existing workshop roots)
-└── files/                             # Verbatim empty folder skeleton + root README.md
+└── workshop/                          # Ready-to-copy workshop/ folder skeleton + root README.md
     ├── README.md                      # Drop-in guide placed at <workshop>/README.md
     ├── development/.gitkeep           # Active projects & toolkits you author/maintain
     ├── sandbox/.gitkeep               # Personal quick prototypes, spikes & experiments
@@ -48,14 +48,16 @@ python .\templates\workshop-taxonomy\init_workshop.py --target "D:\workshop" --d
 
 ### Option 2: Direct Copy *(Fresh Machine Without Python)*
 
+- **File Explorer / Finder:** Copy and paste `templates/workshop-taxonomy/workshop` directly into `D:\` (creating `D:\workshop`) or your home folder `~/` (creating `~/workshop`). *(Each empty subfolder includes a 0-byte `.gitkeep` so Git preserves the folders on clone.)*
+
 **PowerShell (Windows):**
 ```powershell
-New-Item -ItemType Directory -Force -Path "D:\workshop" | Out-Null
-Copy-Item -Path ".\templates\workshop-taxonomy\files\*" -Destination "D:\workshop" -Recurse
+# Copy the whole workshop/ folder onto D:\ (or merge contents into an existing D:\workshop):
+Copy-Item -Path ".\templates\workshop-taxonomy\workshop" -Destination "D:\" -Recurse
 ```
 
 **Bash (Linux / macOS):**
 ```bash
-mkdir -p "$HOME/workshop"
-cp -rn ./templates/workshop-taxonomy/files/* "$HOME/workshop/"
+# Copy workshop/ directly into $HOME (safe no-clobber if ~/workshop already exists):
+cp -rn ./templates/workshop-taxonomy/workshop "$HOME/"
 ```

@@ -20,7 +20,7 @@ TAXONOMY_DIRS: tuple[str, ...] = (
 
 def init_workshop(target: Path, overwrite_readme: bool = False, no_readme: bool = False, dry_run: bool = False) -> dict:
     kit_root = Path(__file__).resolve().parent
-    readme_src = kit_root / "files" / "README.md"
+    readme_src = kit_root / "workshop" / "README.md"
     created_dirs: list[str] = []
     existing_dirs: list[str] = []
 
