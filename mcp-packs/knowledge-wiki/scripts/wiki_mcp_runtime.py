@@ -302,11 +302,13 @@ class StdlibMcpServer:
                 raise ValueError(f"Unknown or disabled MCP tool `{t_name}` in mode `{self.mode}`.")
             raw_args = params.get("arguments")
             call_args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
-            res = spec.handler(call_args)
+            res = dict(spec.handler(call_args))
+            content_text = res.pop("_content_text", None)
             ok = bool(res.get("ok", True))
             self.audit.record(t_name, call_args, ok=ok, mode=self.mode)
+            rendered_text = str(content_text) if content_text is not None else json.dumps(res, indent=2, ensure_ascii=False)
             return {
-                "content": [{"type": "text", "text": json.dumps(res, indent=2, ensure_ascii=False)}],
+                "content": [{"type": "text", "text": rendered_text}],
                 "structuredContent": res,
                 "isError": not ok,
             }

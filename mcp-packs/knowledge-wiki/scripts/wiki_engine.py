@@ -292,6 +292,103 @@ class WikiEngine:
             "content_hash": sha16_bytes(raw_bytes), "wikilinks": extract_wikilinks(body), "backlinks": self.get_backlinks(rel), "read_count": read_cnt,
         }
 
+    def read_note_for_ui(self, path_or_stem: str, max_body_chars: int | None = None) -> dict[str, Any]:
+        """Read a Wiki note or asset for human UI display without mutating AI curation read telemetry."""
+        raw_input = (path_or_stem or "").strip()
+        target_part, _, raw_anchor = raw_input.partition("#")
+        anchor = raw_anchor.strip()
+        q = target_part.strip().replace("\\", "/").lstrip("/")
+        if not q or any(seg in (".", "..") for seg in q.split("/") if seg):
+            err = f"Invalid or empty Wiki note path `{path_or_stem}`."
+            return {"ok": False, "error": err, "violations": [err]}
+
+        self.ensure_synced_index()
+        direct = self.root / q
+        if direct.exists() and not direct.is_symlink() and direct.is_file():
+            resolved_direct = direct.resolve()
+            if not resolved_direct.is_relative_to(self.root):
+                err = f"Wiki path `{path_or_stem}` escapes Warehouse root."
+                return {"ok": False, "error": err, "violations": [err]}
+            rel_direct = str(resolved_direct.relative_to(self.root)).replace("\\", "/")
+            if direct.suffix.lower() != ".md" and rel_direct.startswith("03_resources/assets/"):
+                return {
+                    "ok": True,
+                    "is_asset": True,
+                    "path": rel_direct,
+                    "title": direct.name,
+                    "name": direct.name,
+                    "size_bytes": direct.stat().st_size,
+                    "suffix": direct.suffix.lower(),
+                    "anchor": anchor,
+                }
+
+        cand = self.root / (q if q.lower().endswith(".md") else f"{q}.md")
+        if not cand.is_file() or cand.is_symlink():
+            rows = self.store.fetch_rows(
+                "SELECT rel_path FROM wiki_notes_index WHERE stem = ? OR LOWER(rel_path) = ? ORDER BY folder ASC LIMIT 1",
+                (Path(q).stem.lower(), (q if q.lower().endswith(".md") else f"{q}.md").lower()),
+            )
+            if rows:
+                cand = self.root / str(rows[0][0])
+
+        if not cand.is_file() or cand.is_symlink():
+            err = f"Wiki note `{path_or_stem}` not found."
+            return {"ok": False, "error": err, "violations": [err]}
+
+        resolved = cand.resolve()
+        if not resolved.is_relative_to(self.root):
+            err = f"Wiki path `{path_or_stem}` escapes Warehouse root."
+            return {"ok": False, "error": err, "violations": [err]}
+
+        raw_bytes = resolved.read_bytes()
+        raw_text = raw_bytes.decode("utf-8", errors="replace")
+        meta, body = parse_frontmatter(raw_text)
+        rel = str(resolved.relative_to(self.root)).replace("\\", "/")
+        parts = rel.split("/")
+        tpl_s = str(meta.get("template") or "")
+        ver_s = str(meta.get("last_verified_at") or meta.get("created_at") or meta.get("updated_at") or "")
+        age_d, rev_d, is_stale = compute_note_staleness(
+            parts[0], tpl_s, ver_s, str(meta.get("updated_at") or ""), meta.get("review_after_days")
+        )
+        dom_val = (
+            ""
+            if parts[0] == "01_inbox" and str(meta.get("domain") or "").strip().lower() in ("", "inbox", "01-inbox", "01_inbox")
+            else str(meta.get("domain") or (parts[1] if parts[0] == "02_knowledge" and len(parts) >= 3 else ""))
+        )
+        body_truncated = False
+        if max_body_chars is not None and len(body) > max_body_chars:
+            body = body[:max_body_chars]
+            body_truncated = True
+
+        return {
+            "ok": True,
+            "is_asset": False,
+            "path": rel,
+            "anchor": anchor,
+            "title": str(meta.get("title") or resolved.stem),
+            "summary": str(meta.get("summary") or ""),
+            "author": str(meta.get("author") or "companion"),
+            "status": str(meta.get("status") or ("inbox" if parts[0] == "01_inbox" else "active")),
+            "template": tpl_s,
+            "document_type": str(meta.get("document_type") or ""),
+            "domain": dom_val,
+            "topic": str(meta.get("topic") or (parts[2] if parts[0] == "02_knowledge" and len(parts) == 4 else "")),
+            "tags": as_slug_list(meta.get("tags")),
+            "ontology": as_slug_list(meta.get("ontology")),
+            "supersedes": meta.get("supersedes") if isinstance(meta.get("supersedes"), list) else [],
+            "superseded_by": meta.get("superseded_by") or "",
+            "frontmatter": meta,
+            "body": body,
+            "body_truncated": body_truncated,
+            "last_verified_at": ver_s,
+            "review_after_days": rev_d,
+            "days_since_verified": age_d,
+            "stale": is_stale,
+            "content_hash": sha16_bytes(raw_bytes),
+            "wikilinks": extract_wikilinks(body),
+            "backlinks": self.get_backlinks(rel),
+        }
+
     def capture_inbox(
         self, title: str, content: str, tags: list[str] | None = None, source: str = "companion", slug: str = "",
         actor: str = "companion", template: str = "", summary: str = "", ontology: list[str] | None = None, domain_hint: str = "",
