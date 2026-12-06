@@ -73,6 +73,13 @@ class TestWikiUiBundle(unittest.TestCase):
         self.assertIn("sanitizeHref", app_js)
         self.assertIn("parseWikilink", app_js)
 
+    def test_table_row_splitter_preserves_piped_wikilinks_code_spans_and_escaped_pipes(self) -> None:
+        app_js = (UI_DIR / "app.mjs").read_text(encoding="utf-8")
+        # Must NOT use naive `trimmed.split("|")` which corrupts `[[note|Label]]` and `` `a | b` `` inside GFM tables
+        self.assertNotIn('trimmed.split("|")', app_js)
+        self.assertIn("inWikilink", app_js)
+        self.assertIn("inBacktick", app_js)
+
     def test_mcp_server_serves_built_explorer_html_with_mcp_app_mime(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

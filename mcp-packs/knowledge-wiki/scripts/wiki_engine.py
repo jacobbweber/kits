@@ -297,8 +297,12 @@ class WikiEngine:
         raw_input = (path_or_stem or "").strip()
         target_part, _, raw_anchor = raw_input.partition("#")
         anchor = raw_anchor.strip()
-        q = target_part.strip().replace("\\", "/").lstrip("/")
-        if not q or any(seg in (".", "..") for seg in q.split("/") if seg):
+        raw_target = target_part.strip()
+        if not raw_target or raw_target.startswith(("/", "\\")) or re.match(r"^[a-zA-Z]:", raw_target):
+            err = f"Invalid or empty Wiki note path `{path_or_stem}`."
+            return {"ok": False, "error": err, "violations": [err]}
+        q = raw_target.replace("\\", "/")
+        if any(seg in (".", "..") for seg in q.split("/") if seg):
             err = f"Invalid or empty Wiki note path `{path_or_stem}`."
             return {"ok": False, "error": err, "violations": [err]}
 

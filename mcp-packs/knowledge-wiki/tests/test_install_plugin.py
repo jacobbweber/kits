@@ -111,6 +111,31 @@ class TestInstallPlugin(unittest.TestCase):
             src_parsed = json.loads(before_src)
             self.assertEqual(src_parsed["mcpServers"]["ui"]["url"], "http://127.0.0.1:8795/mcp")
 
+            # Re-running the installed script in-place (`dest_dir/scripts/install_plugin.py`) must NOT self-delete `dest_dir`!
+            import importlib.util
+
+            installed_script = dest_dir / "scripts" / "install_plugin.py"
+            spec = importlib.util.spec_from_file_location("installed_plugin_mod", installed_script)
+            assert spec is not None and spec.loader is not None
+            installed_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(installed_mod)
+            rerun_res = installed_mod.install_plugin(dest_dir, explicit_url="http://100.64.8.8:8795/mcp")
+            self.assertEqual(rerun_res["endpoint_url"], "http://100.64.8.8:8795/mcp")
+            self.assertTrue((dest_dir / "plugin.json").is_file())
+            self.assertTrue((dest_dir / "assets" / "logo.svg").is_file())
+            restamped = json.loads((dest_dir / "mcp_config.json").read_text(encoding="utf-8"))
+            self.assertEqual(restamped["mcpServers"]["ui"]["url"], "http://100.64.8.8:8795/mcp")
+
+    def test_non_dict_mcp_config_json_falls_back_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx, payload in enumerate(("null", "[]", '"just-a-string"')):
+                cfg = Path(tmp) / f"cfg_{idx}.json"
+                cfg.write_text(payload, encoding="utf-8")
+                with mock.patch.dict(os.environ, {}, clear=True):
+                    url, headers = inst.derive_wiki_ui_endpoint(cfg)
+                self.assertEqual(url, "http://127.0.0.1:8795/mcp")
+                self.assertEqual(headers, {})
+
     def test_public_repo_sanitization_across_kit(self) -> None:
         local_host = socket.gethostname().strip().lower()
         local_home = Path.home().as_posix().lower()

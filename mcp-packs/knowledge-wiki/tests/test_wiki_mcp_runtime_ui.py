@@ -214,6 +214,30 @@ class TestWikiMcpRuntimeUi(unittest.TestCase):
                 )[0]
             )
 
+    def test_ipv6_loopback_host_and_non_loopback_bind_fail_closed(self) -> None:
+        # IPv6 loopback Host header `[::1]:8795` must be accepted on loopback bind
+        self.assertTrue(
+            rt.check_http_request_guard(
+                bind_host="::1",
+                client_ip="::1",
+                host_header="[::1]:8795",
+                origin_header="",
+                allowed_hosts=set(),
+                trust_loopback_and_tailscale=False,
+            )[0]
+        )
+        # Binding 0.0.0.0 WITHOUT trust_loopback_and_tailscale must NOT fail open to arbitrary LAN/WAN IPs
+        self.assertFalse(
+            rt.check_http_request_guard(
+                bind_host="0.0.0.0",
+                client_ip="192.168.1.50",
+                host_header="192.168.1.10:8795",
+                origin_header="",
+                allowed_hosts=set(),
+                trust_loopback_and_tailscale=False,
+            )[0]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

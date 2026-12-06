@@ -217,18 +217,31 @@ class TestWikiUiMcpServer(unittest.TestCase):
             wiki_dir, state_dir = self._seed_warehouse(Path(tmp))
             srv = ui_srv.build_wiki_ui_mcp_server(wiki_dir=wiki_dir, state_dir=state_dir)
 
-            # 1. Path traversal rejected
-            trav = srv.handle_jsonrpc(
-                {
-                    "jsonrpc": "2.0",
-                    "id": 7,
-                    "method": "tools/call",
-                    "params": {"name": "wiki_ui_fetch", "arguments": {"subaction": "read", "path": "../../etc/passwd"}},
-                }
-            )
-            assert trav is not None
-            self.assertTrue(trav["result"]["isError"])
-            self.assertFalse(trav["result"]["structuredContent"]["ok"])
+            # 1. Path traversal & absolute paths rejected on both wiki_ui_fetch and open_wiki
+            for bad_path in ("../../etc/passwd", "/etc/passwd", "/system-hub", "C:\\Windows\\win.ini"):
+                trav = srv.handle_jsonrpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 7,
+                        "method": "tools/call",
+                        "params": {"name": "wiki_ui_fetch", "arguments": {"subaction": "read", "path": bad_path}},
+                    }
+                )
+                assert trav is not None
+                self.assertTrue(trav["result"]["isError"], f"Expected error for {bad_path}")
+                self.assertFalse(trav["result"]["structuredContent"]["ok"], f"Expected ok=False for {bad_path}")
+
+                open_bad = srv.handle_jsonrpc(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 70,
+                        "method": "tools/call",
+                        "params": {"name": "open_wiki", "arguments": {"path": bad_path}},
+                    }
+                )
+                assert open_bad is not None
+                self.assertTrue(open_bad["result"]["isError"], f"Expected open_wiki error for {bad_path}")
+                self.assertFalse(open_bad["result"]["structuredContent"]["ok"], f"Expected open_wiki ok=False for {bad_path}")
 
             # 2. Missing wikilink target returns clean ok=False
             missing = srv.handle_jsonrpc(

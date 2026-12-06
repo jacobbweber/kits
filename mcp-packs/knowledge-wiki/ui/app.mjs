@@ -97,8 +97,46 @@ function renderInline(rawLine) {
 function splitTableRow(line) {
   let trimmed = line.trim();
   if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
-  if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
-  return trimmed.split("|").map((c) => c.trim());
+  if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) trimmed = trimmed.slice(0, -1);
+
+  const cells = [];
+  let cur = "";
+  let inBacktick = false;
+  let inWikilink = 0;
+
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "|") {
+      cur += "|";
+      i += 1;
+      continue;
+    }
+    if (ch === "`") {
+      inBacktick = !inBacktick;
+      cur += ch;
+      continue;
+    }
+    if (!inBacktick && ch === "[" && trimmed[i + 1] === "[") {
+      inWikilink += 1;
+      cur += "[[";
+      i += 1;
+      continue;
+    }
+    if (!inBacktick && inWikilink > 0 && ch === "]" && trimmed[i + 1] === "]") {
+      inWikilink -= 1;
+      cur += "]]";
+      i += 1;
+      continue;
+    }
+    if (ch === "|" && !inBacktick && inWikilink === 0) {
+      cells.push(cur.trim());
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  cells.push(cur.trim());
+  return cells;
 }
 
 function isTableSeparator(line) {

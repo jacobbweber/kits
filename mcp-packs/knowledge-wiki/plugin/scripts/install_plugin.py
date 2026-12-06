@@ -55,6 +55,8 @@ def derive_wiki_ui_endpoint(
             cfg = json.loads(mcp_config_path.read_text(encoding="utf-8"))
         except Exception:
             cfg = {}
+        if not isinstance(cfg, dict):
+            cfg = {}
         servers = cfg.get("mcpServers")
         if isinstance(servers, dict):
             ordered = sorted(
@@ -109,13 +111,14 @@ def install_plugin(
     )
 
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(
-        plugin_src,
-        dest,
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
-    )
+    if dest != plugin_src:
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(
+            plugin_src,
+            dest,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
+        )
 
     server_entry: dict[str, Any] = {"url": endpoint_url}
     if headers:

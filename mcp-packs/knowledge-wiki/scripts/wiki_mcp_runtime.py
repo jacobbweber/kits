@@ -39,6 +39,25 @@ def is_loopback_or_tailscale_ip(ip_str: str) -> bool:
     return addr in _TAILSCALE_V6
 
 
+def _extract_host_only(host_hdr: str) -> str:
+    h = (host_hdr or "").strip().lower()
+    if not h:
+        return ""
+    if h.startswith("[") or h.count(":") <= 1:
+        return (urlparse(f"http://{h}").hostname or "").lower()
+    return h.strip("[]")
+
+
+def _is_loopback_ip(ip_str: str) -> bool:
+    try:
+        addr = ipaddress.ip_address((ip_str or "").strip())
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return addr.is_loopback
+
+
 def check_http_request_guard(
     *,
     bind_host: str,
@@ -50,15 +69,18 @@ def check_http_request_guard(
 ) -> tuple[bool, str]:
     """Validate client IP, Host header, and browser Origin header against DNS-rebinding & cross-site requests."""
     host_hdr = (host_header or "").strip().lower()
-    host_only = host_hdr.split(":")[0].strip("[]")
+    host_only = _extract_host_only(host_hdr)
     is_loopback_bind = bind_host in ("127.0.0.1", "localhost", "::1")
 
     if trust_loopback_and_tailscale:
         if not is_loopback_or_tailscale_ip(client_ip) and host_hdr not in allowed_hosts and host_only not in allowed_hosts:
             return False, "Forbidden client IP on loopback/Tailscale-guarded MCP endpoint."
     elif is_loopback_bind:
-        if host_only not in ("127.0.0.1", "localhost", "::1") and host_hdr not in allowed_hosts:
+        if host_only not in ("127.0.0.1", "localhost", "::1") and host_hdr not in allowed_hosts and host_only not in allowed_hosts:
             return False, "Forbidden Host header on loopback MCP endpoint."
+    else:
+        if not _is_loopback_ip(client_ip) and host_hdr not in allowed_hosts and host_only not in allowed_hosts:
+            return False, "Forbidden non-loopback client IP on MCP endpoint."
 
     origin = (origin_header or "").strip()
     if origin and origin.lower() != "null":
