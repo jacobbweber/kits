@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import secrets
 import sys
@@ -18,7 +19,54 @@ from urllib.parse import urlparse
 
 from wiki_frontmatter import redact_secrets
 
-SUPPORTED_PROTOCOL_VERSIONS = ("2025-03-26", "2024-11-05")
+SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+_TAILSCALE_V4 = ipaddress.ip_network("100.64.0.0/10")
+_TAILSCALE_V6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
+
+
+def is_loopback_or_tailscale_ip(ip_str: str) -> bool:
+    """Return True if `ip_str` is loopback (`127.0.0.0/8`, `::1`) or Tailscale CGNAT/ULA."""
+    try:
+        addr = ipaddress.ip_address((ip_str or "").strip())
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    if addr.is_loopback:
+        return True
+    if isinstance(addr, ipaddress.IPv4Address):
+        return addr in _TAILSCALE_V4
+    return addr in _TAILSCALE_V6
+
+
+def check_http_request_guard(
+    *,
+    bind_host: str,
+    client_ip: str,
+    host_header: str,
+    origin_header: str,
+    allowed_hosts: set[str],
+    trust_loopback_and_tailscale: bool,
+) -> tuple[bool, str]:
+    """Validate client IP, Host header, and browser Origin header against DNS-rebinding & cross-site requests."""
+    host_hdr = (host_header or "").strip().lower()
+    host_only = host_hdr.split(":")[0].strip("[]")
+    is_loopback_bind = bind_host in ("127.0.0.1", "localhost", "::1")
+
+    if trust_loopback_and_tailscale:
+        if not is_loopback_or_tailscale_ip(client_ip) and host_hdr not in allowed_hosts and host_only not in allowed_hosts:
+            return False, "Forbidden client IP on loopback/Tailscale-guarded MCP endpoint."
+    elif is_loopback_bind:
+        if host_only not in ("127.0.0.1", "localhost", "::1") and host_hdr not in allowed_hosts:
+            return False, "Forbidden Host header on loopback MCP endpoint."
+
+    origin = (origin_header or "").strip()
+    if origin and origin.lower() != "null":
+        parsed_o = urlparse(origin)
+        o_host = (parsed_o.hostname or "").lower()
+        if o_host not in ("127.0.0.1", "localhost", "::1") and origin.lower() not in allowed_hosts:
+            return False, "Forbidden browser Origin on MCP endpoint."
+    return True, ""
 MODE_TIERS: dict[str, frozenset[str]] = {
     "read_only": frozenset({"read"}),
     "standard": frozenset({"read", "standard"}),
@@ -120,6 +168,7 @@ class ToolSpec:
     input_schema: dict[str, Any]
     annotations: dict[str, bool]
     handler: Callable[[dict[str, Any]], dict[str, Any]]
+    meta: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +179,7 @@ class ResourceSpec:
     description: str
     mime_type: str
     reader: Callable[[], str]
+    meta: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -240,6 +290,7 @@ class StdlibMcpServer:
                         "description": t.description,
                         "inputSchema": t.input_schema,
                         "annotations": t.annotations,
+                        **({"_meta": t.meta} if t.meta is not None else {}),
                     }
                     for t in self._tools.values()
                 ]
@@ -268,6 +319,7 @@ class StdlibMcpServer:
                         "title": r.title,
                         "description": r.description,
                         "mimeType": r.mime_type,
+                        **({"_meta": r.meta} if r.meta is not None else {}),
                     }
                     for r in self._resources.values()
                 ]
@@ -279,7 +331,10 @@ class StdlibMcpServer:
             r_spec = self._resources.get(uri)
             if r_spec is None:
                 raise KeyError(f"Resource not found: {uri}")
-            return {"contents": [{"uri": r_spec.uri, "mimeType": r_spec.mime_type, "text": r_spec.reader()}]}
+            item: dict[str, Any] = {"uri": r_spec.uri, "mimeType": r_spec.mime_type, "text": r_spec.reader()}
+            if r_spec.meta is not None:
+                item["_meta"] = r_spec.meta
+            return {"contents": [item]}
         if method == "prompts/list":
             return {
                 "prompts": [
@@ -331,6 +386,7 @@ class StdlibMcpServer:
         port: int = 8795,
         bearer_token: str = "",
         allowed_hosts: tuple[str, ...] = (),
+        trust_loopback_and_tailscale: bool = False,
     ) -> ThreadingHTTPServer:
         """Create a Streamable HTTP MCP server (`/mcp`, `/health`, `/api/mcp/info`) with token & Origin/Host guard."""
         mcp_srv = self
@@ -352,18 +408,18 @@ class StdlibMcpServer:
                 self.wfile.write(raw)
 
             def _check_guard(self) -> bool:
-                host_hdr = (self.headers.get("Host") or "").strip().lower()
-                host_only = host_hdr.split(":")[0]
-                is_loopback_bind = host in ("127.0.0.1", "localhost", "::1")
-                if is_loopback_bind and host_only not in ("127.0.0.1", "localhost", "::1") and host_hdr not in extra_hosts:
-                    self._send_json(403, {"error": "Forbidden Host header on loopback MCP endpoint."})
+                client_ip = str(self.client_address[0]) if isinstance(self.client_address, tuple) and self.client_address else ""
+                ok_guard, err_msg = check_http_request_guard(
+                    bind_host=host,
+                    client_ip=client_ip,
+                    host_header=self.headers.get("Host") or "",
+                    origin_header=self.headers.get("Origin") or "",
+                    allowed_hosts=extra_hosts,
+                    trust_loopback_and_tailscale=trust_loopback_and_tailscale,
+                )
+                if not ok_guard:
+                    self._send_json(403, {"error": err_msg})
                     return False
-                origin = (self.headers.get("Origin") or "").strip()
-                if origin:
-                    parsed_o = urlparse(origin)
-                    if (parsed_o.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1") and origin.lower() not in extra_hosts:
-                        self._send_json(403, {"error": "Forbidden browser Origin on MCP endpoint."})
-                        return False
                 if expected_tok:
                     auth_hdr = (self.headers.get("Authorization") or "").strip()
                     provided = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else ""
