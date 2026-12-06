@@ -197,7 +197,16 @@ def _dispatch(wk: WikiEngine, sub: str, actor: str, confirm_user_edit: bool, p: 
         return get_template(wk.root, str(p.get("template") or p.get("slug") or p.get("path") or ""))
     if sub == "save_template":
         wk.ensure_warehouse()
-        return save_template(wk.root, str(p.get("slug") or p.get("template") or ""), str(p.get("title") or ""), str(p.get("document_type") or "reference"), str(p.get("when_to_use") or ""), _as_list(p.get("required_sections")) or [], str(body_val or p.get("skeleton") or ""))
+        return save_template(
+            wk.root,
+            str(p.get("slug") or p.get("template") or ""),
+            str(p.get("title") or ""),
+            str(p.get("document_type") or ""),
+            str(p.get("when_to_use") or ""),
+            _as_list(p.get("required_sections")) or [],
+            str(body_val or p.get("skeleton") or ""),
+            default_ontology=_as_list(p.get("default_ontology") or p.get("ontology")) or (),
+        )
     if sub == "tag_authority":
         wk.ensure_warehouse()
         auth = load_tag_authority(wk.root)
@@ -379,7 +388,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_stpl = add_cmd("save_template", aliases=("save-template",), help_txt="Create or update a custom governed template.")
     p_stpl.add_argument("--slug", required=True)
     p_stpl.add_argument("--title", required=True)
-    p_stpl.add_argument("--document-type", default="reference")
+    p_stpl.add_argument("--document-type", default="")
     p_stpl.add_argument("--when-to-use", default="")
     p_stpl.add_argument("--required-sections", required=True)
     p_stpl.add_argument("--content", "--skeleton", dest="content", default="")

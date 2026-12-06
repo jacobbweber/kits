@@ -137,10 +137,33 @@ def get_template(wiki_root: Path, slug: str) -> dict[str, Any]:
 
 
 def save_template(
-    wiki_root: Path, slug: str, title: str, document_type: str, when_to_use: str, required_sections: list[str], body_skeleton: str,
+    wiki_root: Path,
+    slug: str,
+    title: str,
+    document_type: str,
+    when_to_use: str,
+    required_sections: list[str],
+    body_skeleton: str,
+    default_ontology: Iterable[str] = (),
 ) -> dict[str, Any]:
-    clean_slug = slugify_wiki(slug, fallback="")
-    secs = [str(s).strip() for s in required_sections if str(s).strip()]
+    merged_meta: dict[str, Any] = {}
+    clean_body = (body_skeleton or "").replace("\r\n", "\n").lstrip()
+    while clean_body.startswith("---\n"):
+        probe = clean_body if clean_body.endswith("\n") else f"{clean_body}\n"
+        parsed_meta, remainder = parse_frontmatter(probe)
+        if not parsed_meta and remainder == probe:
+            break
+        merged_meta.update(parsed_meta)
+        clean_body = remainder.lstrip()
+
+    eff_slug_raw = slug or str(merged_meta.get("template_slug") or merged_meta.get("slug") or "")
+    clean_slug = slugify_wiki(eff_slug_raw, fallback="")
+    raw_secs = (
+        required_sections
+        if any(str(s).strip() for s in required_sections)
+        else (merged_meta.get("required_sections") if isinstance(merged_meta.get("required_sections"), (list, tuple)) else [])
+    )
+    secs = [str(s).strip() for s in raw_secs if str(s).strip()]
     if not clean_slug or clean_slug == "inbox-raw":
         err = "Valid kebab-case template `slug` (not `inbox-raw`) is required."
         return {"ok": False, "error": err, "violations": [err]}
@@ -148,10 +171,20 @@ def save_template(
         err = "At least one `required_sections` heading is required for a governed template."
         return {"ok": False, "error": err, "violations": [err]}
     seed_templates_and_authority(wiki_root)
+    eff_title = (title or str(merged_meta.get("title") or "") or clean_slug).strip()
+    eff_doc_type = slugify_wiki(document_type or str(merged_meta.get("document_type") or ""), "reference")
+    eff_when = (when_to_use or str(merged_meta.get("when_to_use") or "") or "Custom domain template.").strip()
+    explicit_ont = list(default_ontology or ())
+    raw_ont = explicit_ont if explicit_ont else merged_meta.get("default_ontology")
+    eff_ont = tuple(canonicalize_ontology(wiki_root, raw_ont) or ["reference-knowledge"])
     spec = TemplateSpec(
-        clean_slug, (title or clean_slug).strip(), slugify_wiki(document_type, "reference"),
-        (when_to_use or "Custom domain template.").strip(), tuple(secs), ("reference-knowledge",),
-        (body_skeleton or f"# <Title>\n\n## {secs[0]}\n").strip(),
+        clean_slug,
+        eff_title,
+        eff_doc_type,
+        eff_when,
+        tuple(secs),
+        eff_ont,
+        (clean_body.strip() or f"# <Title>\n\n## {secs[0]}\n").strip(),
     )
     (wiki_root / "03_resources" / "templates" / f"{clean_slug}.md").write_text(_render_template_file(spec), encoding="utf-8", newline="\n")
     return {"ok": True, "slug": clean_slug, "path": f"03_resources/templates/{clean_slug}.md", "summary": f"Saved governed template `{clean_slug}` with required sections {secs}."}
