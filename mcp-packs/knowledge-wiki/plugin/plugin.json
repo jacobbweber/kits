@@ -1,0 +1,12 @@
+{
+  "name": "knowledge-wiki",
+  "displayName": "Knowledge Wiki",
+  "version": "1.0.0",
+  "description": "Interactive Knowledge Wiki 3.0 Explorer MCP App for Antigravity: browse the 4-folder warehouse tree, search notes, and read clean Markdown with toggleable metadata.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the Knowledge Wiki Explorer in the side panel",
+    "Open the Knowledge Wiki Explorer and search for architecture decisions",
+    "Open our system hub note in the Knowledge Wiki Explorer"
+  ]
+}
