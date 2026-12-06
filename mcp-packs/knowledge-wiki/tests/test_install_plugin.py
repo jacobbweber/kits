@@ -141,9 +141,10 @@ class TestInstallPlugin(unittest.TestCase):
         local_home = Path.home().as_posix().lower()
         forbidden_tokens = [tok for tok in (local_host, local_home) if len(tok) >= 4]
 
+        repo_readme = KITS_REPO_ROOT / "README.md"
         targets = [
             *[p for p in KIT_ROOT.rglob("*") if p.is_file() and "__pycache__" not in p.parts],
-            KITS_REPO_ROOT / "README.md",
+            *([repo_readme] if repo_readme.is_file() else []),
         ]
         for file_path in targets:
             text = file_path.read_text(encoding="utf-8", errors="replace").lower()
