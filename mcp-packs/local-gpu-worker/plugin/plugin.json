@@ -1,12 +1,12 @@
 {
   "name": "local-gpu-worker",
-  "displayName": "Local GPU Worker Fleet",
-  "version": "1.0.0",
-  "description": "Pass-by-Path local GPU delegation across spark-0452 (vLLM 262k) and nimopc (Ollama ROCm Qwen4/Gemma4/Coder) for $0 multi-file recon, log triage, vision QA, deep reasoning, verified drafting, and dual-GPU batch jobs.",
+  "displayName": "Local GPU Worker Fleet v2.0",
+  "version": "2.0.0",
+  "description": "Deterministic Pass-by-Path state machines, NFKC citation verifier, Cross-Host Qwen4/Nemotron Judging, git-diff review, multimodal vision QA, verified drafting, async jobs, and Golden Evals across spark-0452 and nimopc.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Check live GPU worker fleet status and loaded models on spark-0452 and nimopc",
-    "Use the local GPU worker to summarize a directory of source files with line citations",
-    "Inspect a rendered screenshot or UI capture with local Qwen4 vision"
+    "Run a judged git diff review on this repo using local-gpu-worker",
+    "Run an OODA root-cause orientation across a directory of files via worker_reason",
+    "Check GPU worker fleet status and run the offline Golden Eval suite"
   ]
 }

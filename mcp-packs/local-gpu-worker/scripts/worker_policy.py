@@ -1,17 +1,34 @@
 #!/usr/bin/env python3
-"""Core / Policy layer for `local-gpu-worker`: 100% pure routing & output validation logic (zero I/O)."""
+"""Core / Policy layer for `local-gpu-worker` v2.0: 100% pure routing, diff parsing, grounding verifier & safety rules."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import unicodedata
+from pathlib import PurePath
 from typing import Any
 
-from worker_models import FleetSnapshot, ModelCapability, NodeStatus, RouteDecision
+from worker_models import (
+    CitationCheck,
+    FileSlice,
+    FleetSnapshot,
+    ModelCapability,
+    NodeStatus,
+    RouteDecision,
+    VerificationReport,
+)
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", flags=re.DOTALL | re.IGNORECASE)
 _FENCED_CODE_RE = re.compile(r"```(?:[a-zA-Z0-9_+-]+)?\r?\n(.*?)```", flags=re.DOTALL)
-_JSON_FENCE_RE = re.compile(r"```(?:json)?\r?\n(\{.*?\}|\[.*?\])\r?\n```", flags=re.DOTALL | re.IGNORECASE)
+_HUNK_HEADER_RE = re.compile(r"^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@")
+
+ALLOWED_PYTHON_VERIFY_MODULES = frozenset(
+    {"py_compile", "unittest", "pytest", "doctest", "json.tool", "ruff", "mypy"}
+)
+ALLOWED_DIRECT_VERIFIERS = frozenset({"pytest", "ruff", "mypy", "tsc"})
+FORBIDDEN_SHELL_BINARIES = frozenset({"sh", "bash", "zsh", "cmd", "powershell", "pwsh", "rm", "del", "rmdir"})
 
 
 def classify_model_capability(
@@ -53,9 +70,7 @@ def classify_model_capability(
             inferred_ctx = 131072
         elif "64k" in mid or "64k" in desc:
             inferred_ctx = 65536
-        elif provider == "vllm":
-            inferred_ctx = 131072
-        elif "qwen4" in mid or "nemotron" in mid:
+        elif provider == "vllm" or "qwen4" in mid or "nemotron" in mid:
             inferred_ctx = 131072
         else:
             inferred_ctx = 32768
@@ -75,6 +90,14 @@ def classify_model_capability(
     )
 
 
+def _model_family(model_id: str) -> str:
+    m = model_id.lower()
+    for fam in ("nemotron", "qwen", "deepseek", "gemma", "llama", "mistral"):
+        if fam in m:
+            return fam
+    return m.split(":")[0].split("-")[0]
+
+
 def _score_candidate(
     cap: ModelCapability,
     *,
@@ -85,70 +108,81 @@ def _score_candidate(
     prefer_node: str,
     allow_swap: bool,
 ) -> tuple[int, str] | None:
-    """Return `(score, rationale)` or `None` if candidate violates hard constraints."""
     if require_vision and not cap.vision:
         return None
     if cap.provider == "vllm" and not cap.loaded and not allow_swap:
-        # Hard anti-thrash guardrail: never trigger an 80GB vLLM weight swap unless explicitly requested.
         return None
     if estimated_tokens > cap.max_context:
         return None
 
     score = 100
     reasons: list[str] = []
+    mid = cap.model_id.lower()
 
+    # Zero-Thrash Residency Policy:
+    # - spark-0452 keeps one 262k vLLM model hot (+80)
+    # - nimopc runs OLLAMA_MAX_LOADED_MODELS=1: strongly prefer loaded model (+75)
+    #   and anchor onto `qwen4:latest` (+45) so coding/vision/reasoning never evict each other!
     if cap.loaded:
-        score += 45
-        reasons.append("hot in VRAM")
+        score += 80 if cap.provider == "vllm" else 75
+        reasons.append("hot resident in memory")
     elif cap.provider == "ollama":
-        score += 20
-        reasons.append("on-demand Ollama ROCm")
+        if mid == "qwen4:latest":
+            score += 45
+            reasons.append("nimopc primary multimodal/reasoning/code anchor")
+        else:
+            score -= 10
+            reasons.append("cold Ollama model (would evict resident)")
     else:
-        score -= 35
-        reasons.append("requires vLLM hot-swap")
+        score -= 60
+        reasons.append("requires 6-9 min vLLM weight swap")
 
     if prefer_node in ("spark", "nimopc") and cap.node_id == prefer_node:
-        score += 30
+        score += 35
         reasons.append(f"matches preferred node '{prefer_node}'")
 
-    if profile == "code":
-        if cap.coder:
-            score += 45
-            reasons.append("dedicated coder model")
-        elif "qwen4" in cap.model_id.lower() or "nemotron" in cap.model_id.lower():
-            score += 25
-            reasons.append("strong general/code MoE")
-    elif profile == "reasoning":
-        if "r1" in cap.model_id.lower() or "qwen4" in cap.model_id.lower():
-            score += 45
-            reasons.append("flagship reasoning family")
+    if profile == "reasoning":
+        if "qwen4" in mid or "r1" in mid:
+            score += 55
+            reasons.append("flagship deep reasoning model")
         elif cap.thinking:
-            score += 25
-            reasons.append("supports thinking mode")
+            score += 20
+            reasons.append("supports thinking")
     elif profile == "vision":
-        if "qwen4" in cap.model_id.lower():
-            score += 40
-            reasons.append("Qwen4 multimodal")
+        if mid == "qwen4:latest" or "qwen4" in mid:
+            score += 50
+            reasons.append("Qwen4 native vision")
         elif cap.vision:
             score += 25
             reasons.append("vision-capable")
+    elif profile == "code":
+        if mid == "qwen4:latest" or "qwen4" in mid:
+            score += 40
+            reasons.append("Qwen4 code+reasoning without RAM eviction")
+        elif cap.coder:
+            score += 38
+            reasons.append("dedicated coder")
+        elif "nemotron" in mid:
+            score += 35
+            reasons.append("fast NVFP4 code/text")
     elif profile == "long_context":
         if cap.max_context >= 200000:
-            score += 50
+            score += 55
             reasons.append(f"{cap.max_context // 1024}k context")
-        elif cap.max_context >= 120000:
-            score += 25
     elif profile == "fast":
-        if "lightning" in cap.model_id.lower() or cap.coder:
-            score += 35
-            reasons.append("low-latency MoE")
+        if "lightning" in mid:
+            score += 45
+            reasons.append("ultra-fast NVFP4 MoE")
+        elif mid == "qwen4:latest":
+            score += 25
+            reasons.append("fast A3B MoE")
 
-    if estimated_tokens >= 28000 and cap.max_context >= 200000:
-        score += 40
-        reasons.append("fits large prompt comfortably")
+    if estimated_tokens >= 32000 and cap.max_context >= 200000:
+        score += 45
+        reasons.append("200k+ window fits large corpus")
 
     if want_thinking and not cap.thinking:
-        score -= 15
+        score -= 20
 
     return score, ", ".join(reasons) or "healthy worker"
 
@@ -164,19 +198,20 @@ def select_route(
     explicit_model: str = "",
     allow_swap: bool = False,
 ) -> RouteDecision:
-    """Pure deterministic routing policy across `spark-0452` and `nimopc`."""
+    """Pure deterministic zero-thrash routing policy across `spark-0452` and `nimopc`."""
     healthy = snapshot.healthy_nodes()
     if not healthy:
+        states = [f"{n.node_id}={n.state}" for n in snapshot.nodes]
         raise ValueError(
-            "No healthy local GPU nodes reachable (checked spark-0452 :8099 and nimopc :11434). "
-            "Verify LAN/Tailscale connectivity via worker_fleet_status."
+            f"No ready local GPU nodes available ({', '.join(states)}). "
+            "Check LAN/Tailscale or wait if spark-0452 is mid-swap."
         )
 
     eff_profile = profile
     if eff_profile == "auto":
         if require_vision:
             eff_profile = "vision"
-        elif estimated_tokens >= 28000:
+        elif estimated_tokens >= 32000:
             eff_profile = "long_context"
         elif thinking == "on":
             eff_profile = "reasoning"
@@ -185,7 +220,6 @@ def select_route(
 
     want_thinking = thinking == "on" or (thinking == "auto" and eff_profile == "reasoning")
 
-    # Explicit model override if requested
     if explicit_model.strip():
         target = explicit_model.strip().lower()
         for node in healthy:
@@ -193,8 +227,8 @@ def select_route(
                 if cap.model_id.lower() == target:
                     if cap.provider == "vllm" and not cap.loaded and not allow_swap:
                         raise ValueError(
-                            f"Model '{cap.model_id}' on spark-0452 is currently unloaded (loaded: {list(node.active_loaded_models)}). "
-                            "Pass allow_swap=true (or use worker_swap_spark_model) if you want to swap 80GB VRAM weights."
+                            f"Model '{cap.model_id}' on spark-0452 is unloaded (loaded: {list(node.active_loaded_models)}). "
+                            "Pass allow_swap=true or use worker_swap_spark_model."
                         )
                     return RouteDecision(
                         node_id=node.node_id,
@@ -203,9 +237,9 @@ def select_route(
                         model_id=cap.model_id,
                         enable_thinking=want_thinking and cap.thinking,
                         will_swap_weights=(cap.provider == "vllm" and not cap.loaded),
-                        rationale=f"Explicit model '{cap.model_id}' selected on {node.node_id}.",
+                        rationale=f"Explicit model '{cap.model_id}' on {node.node_id}.",
                     )
-        raise ValueError(f"Requested model '{explicit_model}' was not found on any healthy node.")
+        raise ValueError(f"Requested model '{explicit_model}' not found on any ready node.")
 
     scored: list[tuple[int, NodeStatus, ModelCapability, str]] = []
     for node in healthy:
@@ -223,7 +257,7 @@ def select_route(
                 scored.append((res[0], node, cap, res[1]))
 
     if not scored:
-        hint = " (try allow_swap=true to load a vision/long-context model on spark-0452)" if require_vision else ""
+        hint = " (pass allow_swap=true if a standby model on spark-0452 is needed)" if require_vision else ""
         raise ValueError(
             f"No model satisfied constraints (profile={eff_profile}, vision={require_vision}, est_tokens={estimated_tokens}){hint}."
         )
@@ -257,57 +291,133 @@ def select_route(
     )
 
 
-def select_dual_pool_routes(snapshot: FleetSnapshot, *, profile: str = "fast") -> list[RouteDecision]:
-    """Return one primary non-swapping route per healthy node so batch map-reduce utilizes BOTH 128GB GPUs."""
+def select_cross_family_judge_route(
+    snapshot: FleetSnapshot,
+    worker_route: RouteDecision,
+    *,
+    estimated_tokens: int = 3000,
+) -> RouteDecision | None:
+    """Select an independent Cross-Host / Cross-Family Judge without triggering weight eviction."""
+    worker_fam = _model_family(worker_route.model_id)
+    candidates: list[tuple[int, NodeStatus, ModelCapability]] = []
+
+    for node in snapshot.healthy_nodes():
+        for cap in node.models:
+            if cap.provider == "vllm" and not cap.loaded:
+                continue
+            if cap.provider == "ollama" and not cap.loaded and cap.model_id.lower() != "qwen4:latest":
+                # Never evict nimopc resident model just to run a judge pass
+                if node.active_loaded_models:
+                    continue
+            if cap.max_context < estimated_tokens:
+                continue
+            if node.node_id == worker_route.node_id and cap.model_id == worker_route.model_id:
+                continue
+
+            score = 100
+            if node.node_id != worker_route.node_id:
+                score += 60
+            if _model_family(cap.model_id) != worker_fam:
+                score += 50
+            if cap.loaded:
+                score += 40
+            elif cap.model_id.lower() == "qwen4:latest":
+                score += 25
+            candidates.append((score, node, cap))
+
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    _, j_node, j_cap = candidates[0]
+    return RouteDecision(
+        node_id=j_node.node_id,
+        provider=j_node.provider,
+        base_url=j_node.base_url,
+        model_id=j_cap.model_id,
+        enable_thinking=False,  # Fast deterministic JSON judge pass
+        will_swap_weights=False,
+        rationale=f"Independent cross-model judge ({j_node.node_id}/{j_cap.model_id} vs {worker_route.node_id}/{worker_route.model_id})",
+    )
+
+
+def select_dual_pool_routes(snapshot: FleetSnapshot) -> list[RouteDecision]:
+    """Return one resident non-evicting route per ready node (respecting `nimopc` MAX_LOADED_MODELS=1)."""
     routes: list[RouteDecision] = []
     for node in snapshot.healthy_nodes():
         sub = FleetSnapshot(nodes=(node,), timestamp_utc=snapshot.timestamp_utc)
         try:
-            routes.append(select_route(sub, profile=profile, thinking="off", allow_swap=False))
+            # On nimopc, 'code' or 'vision' anchors on qwen4:latest without evicting it!
+            prof = "fast" if node.node_id == "spark" else "code"
+            routes.append(select_route(sub, profile=prof, thinking="off", allow_swap=False))
         except ValueError:
             continue
     return routes
 
 
 def clean_model_text(raw_text: str) -> str:
-    """Strip stray `<think>...</think>` blocks from final content and trim whitespace."""
     if not raw_text:
         return ""
-    cleaned = _THINK_BLOCK_RE.sub("", raw_text)
-    return cleaned.strip()
+    return _THINK_BLOCK_RE.sub("", raw_text).strip()
 
 
 def extract_code_payload(raw_text: str) -> str:
-    """Extract clean source code from a model response (unwrapping markdown code fences if present)."""
     cleaned = clean_model_text(raw_text)
     matches = _FENCED_CODE_RE.findall(cleaned)
     if len(matches) == 1:
         return matches[0].rstrip() + "\n"
     if len(matches) > 1:
-        # Pick the longest fenced code block when model included usage notes
-        longest = max(matches, key=len)
-        return longest.rstrip() + "\n"
+        return max(matches, key=len).rstrip() + "\n"
     return cleaned.rstrip() + "\n"
+
+
+def extract_balanced_json(text: str) -> list[str]:
+    """Deterministically scan balanced `{...}` or `[...]` candidates, respecting string escapes."""
+    cleaned = clean_model_text(text)
+    results: list[str] = []
+    n = len(cleaned)
+    i = 0
+    while i < n:
+        ch = cleaned[i]
+        if ch in ("{", "["):
+            close_ch = "}" if ch == "{" else "]"
+            depth = 0
+            in_str = False
+            esc = False
+            for j in range(i, n):
+                c = cleaned[j]
+                if in_str:
+                    if esc:
+                        esc = False
+                    elif c == "\\":
+                        esc = True
+                    elif c == '"':
+                        in_str = False
+                else:
+                    if c == '"':
+                        in_str = True
+                    elif c == ch:
+                        depth += 1
+                    elif c == close_ch:
+                        depth -= 1
+                        if depth == 0:
+                            results.append(cleaned[i : j + 1])
+                            i = j
+                            break
+        i += 1
+    return results
 
 
 def parse_and_validate_json(
     raw_text: str,
     required_keys: list[str] | tuple[str, ...] = (),
 ) -> tuple[bool, Any, str]:
-    """Parse JSON from raw or fenced LLM output and verify required top-level object keys."""
+    """Parse JSON from raw, fenced, or prose-wrapped LLM output and check required keys."""
     cleaned = clean_model_text(raw_text)
-    candidates = [cleaned]
-    fenced = _JSON_FENCE_RE.findall(cleaned)
-    if fenced:
-        candidates.insert(0, fenced[0])
-    else:
-        first_brace = cleaned.find("{")
-        last_brace = cleaned.rfind("}")
-        if 0 <= first_brace < last_brace:
-            candidates.append(cleaned[first_brace : last_brace + 1])
-
-    last_err = "Empty response"
+    candidates = [cleaned] + extract_balanced_json(cleaned)
+    last_err = "Empty or non-JSON response"
     for cand in candidates:
+        if not cand:
+            continue
         try:
             parsed = json.loads(cand)
             if required_keys:
@@ -322,8 +432,434 @@ def parse_and_validate_json(
     return False, None, last_err
 
 
+def _norm_ws(text: str) -> str:
+    s = unicodedata.normalize("NFKC", text or "").replace("\r", "").replace("\u00a0", " ")
+    return " ".join(s.split())
+
+
+def _resolve_slice(file_query: str, slices: list[FileSlice]) -> FileSlice | None:
+    if not file_query or not slices:
+        return None
+    fq = file_query.replace("\\", "/").strip().lstrip("./")
+    if fq.startswith("b/") or fq.startswith("a/"):
+        fq = fq[2:]
+    fq_lower = fq.lower()
+
+    exact = [sl for sl in slices if sl.path.replace("\\", "/").lower() == fq_lower]
+    if len(exact) == 1:
+        return exact[0]
+
+    suffix = [sl for sl in slices if sl.path.replace("\\", "/").lower().endswith("/" + fq_lower) or PurePath(sl.path).name.lower() == fq_lower]
+    if len(suffix) == 1:
+        return suffix[0]
+    if len(slices) == 1 and not fq_lower:
+        return slices[0]
+    return suffix[0] if suffix else None
+
+
+def verify_citation(
+    file_query: str,
+    claimed_line: int,
+    quote: str,
+    slices: list[FileSlice],
+) -> CitationCheck:
+    """Mechanically verify `{file, line, quote}` against real `FileSlice` lines (`NFKC` + auto-heal line drift)."""
+    sl = _resolve_slice(file_query, slices)
+    if sl is None:
+        avail = [PurePath(s.path).name for s in slices]
+        return CitationCheck(
+            file_query=file_query,
+            resolved_path="",
+            claimed_line=claimed_line,
+            verified_line=0,
+            quote=quote,
+            status="FILE_NOT_IN_CONTEXT",
+            hint=f"File '{file_query}' is not in loaded slices {avail}. Use one of those exact filenames.",
+        )
+
+    nq = _norm_ws(quote)
+    # Strip accidental leading L42: or +L42: prefix if the model copied our line marker
+    nq = re.sub(r"^[+-]?L\d+:\s*", "", nq)
+    non_space_len = len(nq.replace(" ", ""))
+    if non_space_len < 6:
+        return CitationCheck(
+            file_query=file_query,
+            resolved_path=sl.path,
+            claimed_line=claimed_line,
+            verified_line=0,
+            quote=quote,
+            status="QUOTE_TOO_SHORT",
+            hint=f"Quote '{quote}' is too short (<6 non-space chars) to prove grounding. Quote a full verbatim statement/line.",
+        )
+
+    lmap = sl.line_map
+    if not lmap:
+        # Fallback if a custom slice omitted line_map
+        lmap = tuple((idx, ln) for idx, ln in enumerate(sl.content.splitlines(), start=1))
+
+    norm_entries = [(ln_no, _norm_ws(raw_txt)) for ln_no, raw_txt in lmap]
+
+    # 1. Check +/- 10 line window around claimed_line first (1-line or 2-line span)
+    near_indices = [idx for idx, (ln_no, _) in enumerate(norm_entries) if abs(ln_no - claimed_line) <= 10]
+    full_indices = list(range(len(norm_entries)))
+
+    # Pass A: Single-line exact substring match (near claimed_line first, then full file)
+    for idx_pool in (near_indices, full_indices):
+        for idx in idx_pool:
+            ln_no, norm_line = norm_entries[idx]
+            if nq and nq in norm_line:
+                return CitationCheck(
+                    file_query=file_query,
+                    resolved_path=sl.path,
+                    claimed_line=claimed_line,
+                    verified_line=ln_no,
+                    quote=quote,
+                    status="VERIFIED",
+                )
+
+    # Pass B: Multi-line quote spanning 2 adjacent lines
+    for idx_pool in (near_indices, full_indices):
+        for idx in idx_pool:
+            if idx + 1 < len(norm_entries):
+                ln_no, norm_line = norm_entries[idx]
+                joined = f"{norm_line} {norm_entries[idx + 1][1]}"
+                if nq and nq in joined:
+                    return CitationCheck(
+                        file_query=file_query,
+                        resolved_path=sl.path,
+                        claimed_line=claimed_line,
+                        verified_line=ln_no,
+                        quote=quote,
+                        status="VERIFIED",
+                    )
+
+    # 2. In git_diff mode, also allow quoting removed `-OLD:` lines
+    for rem in sl.removed_lines:
+        if nq in _norm_ws(rem):
+            return CitationCheck(
+                file_query=file_query,
+                resolved_path=sl.path,
+                claimed_line=claimed_line,
+                verified_line=max(1, claimed_line),
+                quote=quote,
+                status="VERIFIED",
+            )
+
+    # Build a small ground-truth window around claimed_line so repair pass fixes the quote immediately
+    nearby_real = [f"L{ln}: {txt.strip()}" for ln, txt in lmap if abs(ln - claimed_line) <= 4][:7]
+    if not nearby_real and lmap:
+        nearby_real = [f"L{ln}: {txt.strip()}" for ln, txt in lmap[:5]]
+    snippet_hint = " | ".join(nearby_real)
+    return CitationCheck(
+        file_query=file_query,
+        resolved_path=sl.path,
+        claimed_line=claimed_line,
+        verified_line=0,
+        quote=quote,
+        status="QUOTE_NOT_FOUND",
+        hint=f"Quote '{quote[:80]}' was NOT found in '{PurePath(sl.path).name}'. Nearby real lines: [{snippet_hint}]",
+    )
+
+
+MODE_REQUIRED_KEYS: dict[str, tuple[str, ...]] = {
+    "ooda": ("observe_facts", "invalidated_assumptions", "hypotheses", "recommended_act_mode", "next_concrete_action"),
+    "critique": ("checked_dimensions", "findings"),
+    "diff_review": ("checked_dimensions", "findings"),
+    "root_cause": ("ranked_causes", "recommended_check"),
+    "algorithm": ("invariants", "steps", "complexity"),
+    "test_matrix": ("test_cases",),
+    "inspect_files": ("summary", "citations"),
+}
+
+
+def verify_structured_output(
+    raw_text: str,
+    *,
+    mode: str,
+    slices: list[FileSlice],
+    extra_required_keys: list[str] | tuple[str, ...] = (),
+) -> VerificationReport:
+    """Deterministic `Core / Policy` Verifier checking JSON schema, non-empty sections, and code citations."""
+    req_keys = list(dict.fromkeys(list(MODE_REQUIRED_KEYS.get(mode, ())) + list(extra_required_keys)))
+    valid_json, data, err = parse_and_validate_json(raw_text, req_keys)
+    if not valid_json or not isinstance(data, dict):
+        return VerificationReport(
+            passed=False,
+            failure_kind="INVALID_JSON",
+            parsed_data=data,
+            violations=(err,),
+        )
+
+    violations: list[str] = []
+    citations: list[CitationCheck] = []
+    failed_anchors: list[tuple[str, int]] = []
+
+    def _check_citation_obj(obj: dict[str, Any], label: str, mandatory: bool) -> None:
+        f_val = str(obj.get("file") or "").strip()
+        q_val = str(obj.get("quote") or obj.get("exact_quote") or "").strip()
+        try:
+            ln_val = int(obj.get("line") or 1)
+        except (TypeError, ValueError):
+            ln_val = 1
+        if not slices:
+            return
+        if not f_val or not q_val:
+            if mandatory:
+                violations.append(f"{label} must include non-empty `file`, `line`, and verbatim `quote`.")
+            return
+        chk = verify_citation(f_val, ln_val, q_val, slices)
+        citations.append(chk)
+        if chk.status == "VERIFIED":
+            obj["line"] = chk.verified_line  # Auto-heal minor line-number drift in-place
+            if chk.resolved_path:
+                obj["verified_file"] = chk.resolved_path
+        else:
+            violations.append(f"{label} [{chk.status}]: {chk.hint}")
+            if chk.resolved_path:
+                failed_anchors.append((chk.resolved_path, max(1, ln_val)))
+
+    if mode == "ooda":
+        facts = data.get("observe_facts")
+        if not isinstance(facts, list) or not facts:
+            violations.append("`observe_facts` must be a non-empty list.")
+        else:
+            for i, item in enumerate(facts):
+                if isinstance(item, dict):
+                    _check_citation_obj(item, f"observe_facts[{i}]", mandatory=bool(slices))
+        if not isinstance(data.get("invalidated_assumptions"), list) or not data.get("invalidated_assumptions"):
+            violations.append("`invalidated_assumptions` must contain at least 1 assumption check.")
+        hyps = data.get("hypotheses")
+        if not isinstance(hyps, list) or not hyps:
+            violations.append("`hypotheses` must contain at least 1 falsifiable hypothesis.")
+        allowed_modes = {"probe", "surface", "document", "propose_and_gate", "execute"}
+        if str(data.get("recommended_act_mode") or "").lower() not in allowed_modes:
+            violations.append(f"`recommended_act_mode` must be one of {sorted(allowed_modes)}.")
+        if not str(data.get("next_concrete_action") or "").strip():
+            violations.append("`next_concrete_action` must be non-empty.")
+
+    elif mode in ("critique", "diff_review"):
+        dims = data.get("checked_dimensions")
+        if not isinstance(dims, list) or len(dims) < 2:
+            violations.append("`checked_dimensions` must list >= 2 audited risk dimensions.")
+        findings = data.get("findings")
+        if not isinstance(findings, list):
+            violations.append("`findings` must be a JSON array.")
+        elif len(findings) == 0:
+            if not str(data.get("clean_summary") or "").strip():
+                violations.append("When `findings` is empty, `clean_summary` must attest what was verified clean.")
+        else:
+            for i, fnd in enumerate(findings):
+                if not isinstance(fnd, dict):
+                    violations.append(f"findings[{i}] must be an object.")
+                    continue
+                for rk in ("trigger", "failure"):
+                    if not str(fnd.get(rk) or "").strip():
+                        violations.append(f"findings[{i}] missing non-empty `{rk}`.")
+                _check_citation_obj(fnd, f"findings[{i}]", mandatory=bool(slices))
+
+    elif mode == "root_cause":
+        causes = data.get("ranked_causes")
+        if not isinstance(causes, list) or not causes:
+            violations.append("`ranked_causes` must be a non-empty list.")
+        else:
+            for i, c in enumerate(causes):
+                if isinstance(c, dict):
+                    if not str(c.get("cause") or "").strip() or not str(c.get("falsifiable_check") or "").strip():
+                        violations.append(f"ranked_causes[{i}] requires `cause` and `falsifiable_check`.")
+                    _check_citation_obj(c, f"ranked_causes[{i}]", mandatory=bool(slices) and i == 0)
+
+    elif mode == "algorithm":
+        if not isinstance(data.get("invariants"), list) or not data.get("invariants"):
+            violations.append("`invariants` must be a non-empty list.")
+        if not isinstance(data.get("steps"), list) or not data.get("steps"):
+            violations.append("`steps` must be a non-empty list.")
+
+    elif mode == "test_matrix":
+        tcs = data.get("test_cases")
+        if not isinstance(tcs, list) or not tcs:
+            violations.append("`test_cases` must be a non-empty list.")
+
+    elif mode == "inspect_files":
+        if not str(data.get("summary") or "").strip():
+            violations.append("`summary` must be non-empty.")
+        cits = data.get("citations")
+        if slices and (not isinstance(cits, list) or not cits):
+            violations.append("`citations` must contain >= 1 `{claim, file, line, quote}` entry.")
+        elif isinstance(cits, list):
+            for i, c in enumerate(cits):
+                if isinstance(c, dict):
+                    _check_citation_obj(c, f"citations[{i}]", mandatory=bool(slices))
+
+    if violations:
+        has_ungrounded = any(c.status != "VERIFIED" for c in citations)
+        kind = "CITATION_UNGROUNDED" if has_ungrounded else "SCHEMA_INCOMPLETE"
+        return VerificationReport(
+            passed=False,
+            failure_kind=kind,
+            parsed_data=data,
+            violations=tuple(violations),
+            citations=tuple(citations),
+            failed_anchors=tuple(dict.fromkeys(failed_anchors)),
+        )
+
+    return VerificationReport(
+        passed=True,
+        failure_kind="NONE",
+        parsed_data=data,
+        citations=tuple(citations),
+    )
+
+
+def extract_judge_evidence_windows(
+    slices: list[FileSlice],
+    citations: tuple[CitationCheck, ...],
+    radius: int = 10,
+) -> str:
+    """Build compact ground-truth surrounding code windows (`+/- radius` lines) so the Judge inspects real code."""
+    if not slices:
+        return "(no local file slices attached)"
+    by_path = {s.path: s for s in slices}
+    blocks: list[str] = []
+    seen_windows: set[tuple[str, int]] = set()
+
+    for chk in citations:
+        if chk.status != "VERIFIED" or chk.resolved_path not in by_path:
+            continue
+        bucket = (chk.resolved_path, chk.verified_line // max(1, radius))
+        if bucket in seen_windows:
+            continue
+        seen_windows.add(bucket)
+        sl = by_path[chk.resolved_path]
+        win = [
+            f"L{ln}: {txt}"
+            for ln, txt in sl.line_map
+            if abs(ln - chk.verified_line) <= radius
+        ]
+        if win:
+            blocks.append(f"--- VERIFIED WINDOW {PurePath(sl.path).name} around L{chk.verified_line} ---\n" + "\n".join(win))
+
+    if not blocks:
+        # Include compact head of first 2 slices when findings=[] so Judge can verify "clean" attestation
+        for sl in slices[:2]:
+            head = [f"L{ln}: {txt}" for ln, txt in sl.line_map[:35]]
+            blocks.append(f"--- SLICE {PurePath(sl.path).name} ---\n" + "\n".join(head))
+    return "\n\n".join(blocks)
+
+
+def parse_git_diff_to_slices(raw_diff: str, max_files: int = 25) -> list[FileSlice]:
+    """Pure CRLF-safe unified diff parser mapping added/context lines to exact post-change `L<new_line>` numbers."""
+    clean = (raw_diff or "").replace("\r\n", "\n").replace("\r", "\n")
+    if not clean.strip():
+        return []
+
+    slices: list[FileSlice] = []
+    file_chunks = re.split(r"(?m)^diff --git ", clean)
+    for chunk in file_chunks:
+        if not chunk.strip():
+            continue
+        lines = chunk.splitlines()
+        b_path = ""
+        for ln in lines[:8]:
+            if ln.startswith("+++ b/"):
+                b_path = ln[6:].strip()
+                break
+        if not b_path or b_path == "/dev/null":
+            continue
+
+        line_map: list[tuple[int, str]] = []
+        removed: list[str] = []
+        formatted: list[str] = []
+        new_ln = 0
+        in_hunk = False
+
+        for ln in lines:
+            m = _HUNK_HEADER_RE.match(ln)
+            if m:
+                new_ln = int(m.group(3))
+                in_hunk = True
+                formatted.append(ln)
+                continue
+            if not in_hunk:
+                continue
+            if ln.startswith("+") and not ln.startswith("+++"):
+                code = ln[1:]
+                line_map.append((new_ln, code))
+                formatted.append(f"+L{new_ln}: {code}")
+                new_ln += 1
+            elif ln.startswith("-") and not ln.startswith("---"):
+                code = ln[1:]
+                removed.append(code)
+                formatted.append(f"-OLD: {code}")
+            elif ln.startswith(" "):
+                code = ln[1:]
+                line_map.append((new_ln, code))
+                formatted.append(f" L{new_ln}: {code}")
+                new_ln += 1
+
+        if formatted:
+            slices.append(
+                FileSlice(
+                    path=b_path,
+                    total_lines=len(formatted),
+                    included_lines=len(formatted),
+                    truncated=False,
+                    mode="git_diff",
+                    content="\n".join(formatted),
+                    start_line=line_map[0][0] if line_map else 1,
+                    end_line=line_map[-1][0] if line_map else 1,
+                    line_map=tuple(line_map),
+                    removed_lines=tuple(removed),
+                )
+            )
+            if len(slices) >= max_files:
+                break
+    return slices
+
+
+def validate_verify_command(command: list[str]) -> tuple[bool, str]:
+    """Allowlist safe deterministic compilers/test-runners; block shell injection (`cmd /c`, `pwsh -c`, `sh -c`, `rm`)."""
+    if not command:
+        return True, ""
+    exe_base = os.path.basename(command[0]).lower()
+    if exe_base.endswith(".exe"):
+        exe_base = exe_base[:-4]
+
+    if exe_base in FORBIDDEN_SHELL_BINARIES:
+        return False, f"Executable '{command[0]}' is blocked by verify_cmd safety policy (no shell wrappers or file deleters)."
+
+    for tok in command[1:]:
+        if tok.lower() in ("-c", "/c", "-command", "-encodedcommand"):
+            return False, f"Inline code execution flag '{tok}' is disallowed in verify_cmd; run a module or test file instead."
+
+    if exe_base in ("python", "python3", "py") or exe_base.startswith("python3."):
+        args = [a for a in command[1:] if a != "-3"]
+        if len(args) >= 2 and args[0] == "-m" and args[1] in ALLOWED_PYTHON_VERIFY_MODULES:
+            return True, ""
+        return (
+            False,
+            f"Python verify_cmd must invoke `-m <allowed_module>` where allowed={sorted(ALLOWED_PYTHON_VERIFY_MODULES)}.",
+        )
+
+    if exe_base in ALLOWED_DIRECT_VERIFIERS:
+        return True, ""
+
+    if exe_base == "dotnet" and len(command) >= 2 and command[1] in ("build", "test"):
+        return True, ""
+
+    if exe_base == "node" and "--check" in command[1:]:
+        return True, ""
+
+    if exe_base == "git" and len(command) >= 3 and command[1] == "diff" and "--check" in command[2:]:
+        return True, ""
+
+    return (
+        False,
+        f"Unsupported verify_cmd executable '{command[0]}'. Allowed: python -m {sorted(ALLOWED_PYTHON_VERIFY_MODULES)}, "
+        "pytest, ruff, mypy, dotnet build/test, node --check, git diff --check.",
+    )
+
+
 def clamp_for_frontier_context(text: str, max_chars: int = 6000) -> tuple[str, bool]:
-    """Hard guardrail preventing noisy local worker output from flooding Antigravity's context window."""
     if len(text) <= max_chars:
         return text, False
     head = int(max_chars * 0.7)

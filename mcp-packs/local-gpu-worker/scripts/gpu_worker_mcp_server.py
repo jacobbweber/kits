@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""5-Rule Self-Documenting MCP Server for `local-gpu-worker` (`gpu-worker://guide`, stdio + HTTP)."""
+"""5-Rule Self-Documenting MCP Server for `local-gpu-worker` v2.0 (`gpu-worker://guide`, stdio + HTTP + async `--run-job`)."""
 
 from __future__ import annotations
 
@@ -19,21 +19,26 @@ from typing import Any
 from urllib.parse import urlparse
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+PACK_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from worker_coordinator import GpuWorkerCoordinator  # noqa: E402
+from worker_evals import run_eval_suite  # noqa: E402
 
 PACK_ID = "gpu-worker"
 SERVER_NAME = "gpu-worker-mcp"
-SERVER_TITLE = "Local GPU Worker Fleet (spark-0452 vLLM + nimopc Ollama)"
-SERVER_VERSION = "1.0.0"
-PACK_SUMMARY = "Offloads multi-file recon, log triage, multimodal vision checks, deep reasoning, verified file drafting, and dual-GPU batch map-reduce at $0 token cost."
+SERVER_TITLE = "Local GPU Worker Fleet v2.0 (spark-0452 vLLM + nimopc Ollama)"
+SERVER_VERSION = "2.0.0"
+PACK_SUMMARY = (
+    "Deterministic state-machine workflows, Pass-by-Path recon, git-diff review, Qwen4 vision QA, "
+    "Cross-Host Judging, verified drafting, async jobs, and Golden Evals across spark-0452 & nimopc."
+)
 GUIDE_URI = "gpu-worker://guide"
 
 HANDSHAKE_INSTRUCTIONS = (
-    "Local GPU Worker Fleet: offloads file/log recon, vision QA, reasoning, verified drafting, and batch tasks to spark-0452 & nimopc. "
-    "Read resource gpu-worker://guide (or call get_gpu_worker_guide) first."
+    "Local GPU Worker v2.0: deterministic Pass-by-Path recon, OODA/critique, diff review, vision, verified drafting & dual-GPU batch. "
+    "Read gpu-worker://guide (or call get_gpu_worker_guide) first."
 )
 
 MODE_TIERS = {
@@ -92,31 +97,117 @@ def render_guide(mode: str, tool_names: Sequence[str], ttl: int = 120) -> str:
         f"# {SERVER_TITLE} — Operational Guide (`{SERVER_NAME}`)\n\n"
         f"## Scope\n{PACK_SUMMARY}\n\n"
         f"## Active Mode: `{mode}`\nEnabled tools ({len(tool_names)}): {', '.join(tool_names)}.\n\n"
-        "## Core Frontier Token-Saving Rules\n"
-        "1. **Pass Paths, Never Raw File Contents:** Pass file paths, directories, or globs to `worker_inspect_files`, "
-        "`worker_inspect_visual`, `worker_reason`, `worker_draft_file`, and `worker_batch_map` so local Python reads heavy "
-        "data outside Antigravity's context window.\n"
-        "2. **Zero-Thrash Routing Default:** `spark-0452` holds one 262k FP8/NVFP4 model hot in VRAM (`:8099`), while `nimopc` "
-        "runs on-demand Ollama ROCm (`:11434`, including `qwen4:latest` reasoning+vision and `qwen3-coder:latest`). "
-        "Automatic routing never swaps `spark-0452` weights unless explicitly requested.\n"
-        "3. **Verified Drafting (`worker_draft_file`):** Pass a clear spec + `reference_paths` + optional `verify_cmd` "
-        "(e.g. `python -m py_compile {target}`) so local GPUs write boilerplate/tests and repair syntax errors locally.\n"
-        f"4. **Full Mode Hot-Swap Confirmation:** `worker_swap_spark_model` (`full` mode) requires a 2-step `confirmation_token` (valid `{ttl}`s).\n"
+        "## Rigor Gears & State-Machine Guarantees\n"
+        "- **`rigor='fast'`:** Single-pass extraction (`~1.5–3s`), ideal for quick multi-file lookups.\n"
+        "- **`rigor='verified'`:** Enforces JSON completeness + `NFKC` verbatim quote grounding (`CODE_VERIFIER`), "
+        "triggering targeted repair on Strike 1 and automatic local file window expansion (`EXPAND_PROBE`) on Strike 2.\n"
+        "- **`rigor='judged'` *(Default on `worker_reason` & `worker_review_diff`)*:** Adds `CROSS_HOST_JUDGE` pairing "
+        "`nimopc/qwen4:latest` and `spark/nemotron-3.5-lightning` across distinct model families with real code windows.\n\n"
+        "## Zero-Thrash Residency & Async Jobs\n"
+        "1. `spark-0452` keeps `nemotron-3.5-lightning` (262k NVFP4) hot; `nimopc` keeps `qwen4:latest` (vision + reasoning + code) "
+        "warm (`keep_alive=24h`) so `MAX_LOADED_MODELS=1` never evicts 34 GB weights.\n"
+        "2. Pass `async_job=true` on long batches, deep OODA runs, or `worker_swap_spark_model` (`600-900s` swap window) and poll "
+        "`worker_job_status(job_id=...)`.\n"
+        f"3. In `full` mode, `worker_swap_spark_model` requires a 2-step `confirmation_token` (valid `{ttl}`s).\n"
     )
 
 
+def _execute_tool_sync(
+    tool_name: str,
+    a: dict[str, Any],
+    coordinator: GpuWorkerCoordinator,
+    on_stage: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    if tool_name == "worker_inspect_files":
+        return coordinator.inspect_files(
+            paths=list(a.get("paths") or []),
+            question=str(a.get("question") or ""),
+            rigor=str(a.get("rigor") or "fast"),
+            output_format=str(a.get("output_format") or "brief"),
+            required_json_keys=list(a.get("required_json_keys") or []),
+            profile=str(a.get("profile") or "auto"),
+            thinking=str(a.get("thinking") or "off"),
+            prefer_node=str(a.get("prefer_node") or "auto"),
+            max_lines_per_file=int(a.get("max_lines_per_file") or 450),
+            log_mode=bool(a.get("log_mode", False)),
+            on_stage=on_stage,
+        )
+    if tool_name == "worker_reason":
+        return coordinator.reason(
+            problem=str(a.get("problem") or ""),
+            context_paths=list(a.get("context_paths") or []),
+            mode=str(a.get("mode") or "critique"),
+            rigor=str(a.get("rigor") or "judged"),
+            output_format=str(a.get("output_format") or "json"),
+            prefer_node=str(a.get("prefer_node") or "auto"),
+            explicit_model=str(a.get("explicit_model") or ""),
+            allow_swap=bool(a.get("allow_swap", False)),
+            on_stage=on_stage,
+        )
+    if tool_name == "worker_review_diff":
+        return coordinator.review_diff(
+            repo_path=str(a.get("repo_path") or "."),
+            base_ref=str(a.get("base_ref") or "HEAD"),
+            staged_only=bool(a.get("staged_only", False)),
+            paths=list(a.get("paths") or []) or None,
+            focus=str(a.get("focus") or ""),
+            rigor=str(a.get("rigor") or "judged"),
+            prefer_node=str(a.get("prefer_node") or "auto"),
+            on_stage=on_stage,
+        )
+    if tool_name == "worker_draft_file":
+        return coordinator.draft_file(
+            target_path=str(a.get("target_path") or ""),
+            spec=str(a.get("spec") or ""),
+            reference_paths=list(a.get("reference_paths") or []),
+            overwrite=bool(a.get("overwrite", False)),
+            verify_cmd=a.get("verify_cmd"),
+            verify_cwd=str(a.get("verify_cwd") or ""),
+            max_repairs=int(a.get("max_repairs", 2)),
+            rigor=str(a.get("rigor") or "verified"),
+            prefer_node=str(a.get("prefer_node") or "auto"),
+            on_stage=on_stage,
+        )
+    if tool_name == "worker_batch_map":
+        return coordinator.batch_map(
+            paths=list(a.get("paths") or []),
+            task_prompt=str(a.get("task_prompt") or ""),
+            concurrency=int(a.get("concurrency") or 3),
+            output_format=str(a.get("output_format") or "brief"),
+            max_lines_per_file=int(a.get("max_lines_per_file") or 350),
+        )
+    if tool_name == "worker_run_evals":
+        live = not bool(a.get("offline", False))
+        rep_str = str(a.get("report_path") or "").strip()
+        rep_path = Path(rep_str).expanduser().resolve() if rep_str else None
+        return run_eval_suite(live_gpu=live, report_path=rep_path, case_filter=str(a.get("case_filter") or ""))
+    if tool_name == "worker_swap_spark_model":
+        return coordinator.swap_spark_model(
+            str(a.get("model_id") or "").strip(),
+            timeout_seconds=int(a.get("timeout_seconds") or 900),
+            on_stage=on_stage,
+        )
+    return {"ok": False, "error": f"Unsupported job tool: {tool_name}"}
+
+
 def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWorkerCoordinator) -> list[ToolDef]:
+    server_file = Path(__file__).resolve()
     tools: list[ToolDef] = []
 
     def _active_names() -> list[str]:
         return [t.name for t in tools if t.tier in MODE_TIERS[mode]]
+
+    def _maybe_async(tool_name: str, a: dict[str, Any]) -> dict[str, Any]:
+        if bool(a.get("async_job", False)):
+            return coordinator.enqueue_async_job(server_file, tool_name, a)
+        return _execute_tool_sync(tool_name, a, coordinator)
 
     tools.extend(
         [
             ToolDef(
                 name="get_gpu_worker_guide",
                 tier="read",
-                description="Return the `gpu-worker://guide` operational runbook, active mode permissions, and Pass-by-Path token-saving rules.",
+                description="Return the `gpu-worker://guide` v2.0 operational runbook, rigor gears (`fast`|`verified`|`judged`), and zero-thrash rules.",
                 input_schema={"type": "object", "properties": {}, "additionalProperties": False},
                 annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
                 fn=lambda _a: {"ok": True, "mode": mode, "guide": render_guide(mode, _active_names())},
@@ -124,63 +215,68 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
             ToolDef(
                 name="worker_fleet_status",
                 tier="read",
-                description="Probe live health, active VRAM models, and dynamic capabilities (vision, thinking, coder, context) across spark-0452 (:8099) and nimopc (:11434).",
+                description="Probe live health (`ready`|`swapping`|`offline`), resident VRAM models, concurrency caps, and capabilities across spark-0452 and nimopc.",
                 input_schema={
                     "type": "object",
-                    "properties": {
-                        "refresh": {"type": "boolean", "description": "Bypass 45s cache and probe nodes live (default true)."}
-                    },
+                    "properties": {"refresh": {"type": "boolean", "description": "Bypass 45s cache and probe live (default true)."}},
                     "additionalProperties": False,
                 },
                 annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
                 fn=lambda a: coordinator.fleet_status(refresh=bool(a.get("refresh", True))),
             ),
             ToolDef(
-                name="worker_inspect_files",
+                name="worker_job_status",
                 tier="read",
-                description="Pass-by-Path multi-file recon, codebase Q&A, and large build/test log triage. Reads local files/globs outside frontier context and returns a cited brief or validated JSON.",
+                description="Inspect a disk-backed background job (`job_id`) started with `async_job=true`, or list recent jobs when `job_id` is omitted.",
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "paths": {"type": "array", "items": {"type": "string"}, "description": "Local file paths, folders, or globs to inspect."},
+                        "job_id": {"type": "string", "description": "Job identifier returned by `async_job=true`."},
+                        "limit": {"type": "integer", "description": "Max recent jobs when `job_id` is omitted (default 15)."},
+                    },
+                    "additionalProperties": False,
+                },
+                annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+                fn=lambda a: coordinator.job_status(job_id=str(a.get("job_id") or ""), limit=int(a.get("limit") or 15)),
+            ),
+            ToolDef(
+                name="worker_inspect_files",
+                tier="read",
+                description="Pass-by-Path multi-file recon and `log_mode` compiler/engine log triage (`rigor`: `fast`|`verified`|`judged`). Reads local files outside frontier context.",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "paths": {"type": "array", "items": {"type": "string"}, "description": "Local file paths, folders, or globs."},
                         "question": {"type": "string", "description": "Specific question or extraction goal."},
-                        "output_format": {"type": "string", "enum": ["brief", "json"], "description": "Return <=35-line cited brief (default) or validated JSON."},
-                        "required_json_keys": {"type": "array", "items": {"type": "string"}, "description": "Top-level keys enforced when output_format='json'."},
+                        "rigor": {"type": "string", "enum": ["fast", "verified", "judged"], "description": "Default 'fast'; use 'verified' or 'judged' to mechanically check line quotes."},
+                        "output_format": {"type": "string", "enum": ["brief", "json"]},
+                        "required_json_keys": {"type": "array", "items": {"type": "string"}},
                         "profile": {"type": "string", "enum": ["auto", "fast", "long_context", "reasoning", "code"]},
-                        "thinking": {"type": "string", "enum": ["auto", "off", "on"], "description": "Default 'off' for fast extraction; set 'on' for complex multi-file tracing."},
+                        "thinking": {"type": "string", "enum": ["auto", "off", "on"]},
                         "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
-                        "max_lines_per_file": {"type": "integer", "description": "Max lines read per file (default 450)."},
-                        "log_mode": {"type": "boolean", "description": "Extract error windows + log tail for multi-thousand-line logs."},
+                        "max_lines_per_file": {"type": "integer"},
+                        "log_mode": {"type": "boolean", "description": "Extract matched error windows + tail for multi-thousand-line logs."},
+                        "async_job": {"type": "boolean", "description": "Run in background and return pollable `job_id`."},
                     },
                     "required": ["paths", "question"],
                     "additionalProperties": False,
                 },
                 annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
-                fn=lambda a: coordinator.inspect_files(
-                    paths=list(a.get("paths") or []),
-                    question=str(a.get("question") or ""),
-                    output_format=str(a.get("output_format") or "brief"),
-                    required_json_keys=list(a.get("required_json_keys") or []),
-                    profile=str(a.get("profile") or "auto"),
-                    thinking=str(a.get("thinking") or "off"),
-                    prefer_node=str(a.get("prefer_node") or "auto"),
-                    max_lines_per_file=int(a.get("max_lines_per_file") or 450),
-                    log_mode=bool(a.get("log_mode", False)),
-                ),
+                fn=lambda a: _maybe_async("worker_inspect_files", a),
             ),
             ToolDef(
                 name="worker_inspect_visual",
                 tier="read",
-                description="Pass-by-Path multimodal vision inspection using local Qwen4 / Gemma4 vision models. Reads 1..4 local PNG/JPG/WEBP screenshots or 3D renders without spending frontier image tokens.",
+                description="Pass-by-Path multimodal vision QA (`nimopc/qwen4:latest` or `gemma4`) on 1..4 local PNG/JPG/WEBP screenshots or 3D contact sheets.",
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "image_paths": {"type": "array", "items": {"type": "string"}, "description": "1..4 local image file paths."},
-                        "prompt": {"type": "string", "description": "What to verify or extract from the image(s)."},
+                        "image_paths": {"type": "array", "items": {"type": "string"}, "description": "1..4 local image paths."},
+                        "prompt": {"type": "string", "description": "Visual verification prompt."},
                         "output_format": {"type": "string", "enum": ["brief", "json"]},
                         "required_json_keys": {"type": "array", "items": {"type": "string"}},
                         "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
-                        "allow_swap": {"type": "boolean", "description": "Allow swapping spark-0452 VRAM if needed (default false; uses nimopc Qwen4/Gemma4 first)."},
+                        "allow_swap": {"type": "boolean"},
                     },
                     "required": ["image_paths", "prompt"],
                     "additionalProperties": False,
@@ -198,98 +294,118 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
             ToolDef(
                 name="worker_reason",
                 tier="read",
-                description="Delegate deep second-opinion critique, root-cause hypothesis generation, algorithm design, or test-matrix enumeration to local thinking models (Qwen4 / Nemotron / DeepSeek-R1).",
+                description="Forced state-machine reasoning (`ooda`, `critique`, `root_cause`, `algorithm`, `test_matrix`) with deterministic quote verification, 2-strike Probe expansion, and Cross-Host Judge.",
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "problem": {"type": "string", "description": "Problem statement, design proposal, or bug symptoms."},
-                        "context_paths": {"type": "array", "items": {"type": "string"}, "description": "Optional local files read directly from disk as context."},
-                        "mode": {"type": "string", "enum": ["critique", "root_cause", "algorithm", "test_matrix"]},
+                        "problem": {"type": "string", "description": "Problem statement, architecture fork, or bug symptoms."},
+                        "context_paths": {"type": "array", "items": {"type": "string"}, "description": "Optional local files/globs read as numbered evidence."},
+                        "mode": {"type": "string", "enum": ["ooda", "critique", "root_cause", "algorithm", "test_matrix"]},
+                        "rigor": {"type": "string", "enum": ["fast", "verified", "judged"], "description": "Default 'judged' (Worker + Code Verifier + Cross-Host Judge)."},
+                        "output_format": {"type": "string", "enum": ["json", "brief"]},
                         "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
-                        "explicit_model": {"type": "string", "description": "Optional exact model ID."},
-                        "allow_swap": {"type": "boolean", "description": "Allow vLLM VRAM swap on spark-0452 (default false)."},
+                        "explicit_model": {"type": "string"},
+                        "allow_swap": {"type": "boolean"},
+                        "async_job": {"type": "boolean", "description": "Run detached and return `job_id` for strict-timeout clients."},
                     },
                     "required": ["problem"],
                     "additionalProperties": False,
                 },
                 annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
-                fn=lambda a: coordinator.reason(
-                    problem=str(a.get("problem") or ""),
-                    context_paths=list(a.get("context_paths") or []),
-                    mode=str(a.get("mode") or "critique"),
-                    prefer_node=str(a.get("prefer_node") or "auto"),
-                    explicit_model=str(a.get("explicit_model") or ""),
-                    allow_swap=bool(a.get("allow_swap", False)),
-                ),
+                fn=lambda a: _maybe_async("worker_reason", a),
+            ),
+            ToolDef(
+                name="worker_review_diff",
+                tier="read",
+                description="Run local `git diff` on disk, map exact post-change `+L<line>` hunks (CRLF-safe), and execute verified + Cross-Host-Judged pre-commit defect detection.",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "repo_path": {"type": "string", "description": "Local Git repository path (default '.')."},
+                        "base_ref": {"type": "string", "description": "Git ref to diff against (default 'HEAD')."},
+                        "staged_only": {"type": "boolean", "description": "Diff staged index (`--staged`) only."},
+                        "paths": {"type": "array", "items": {"type": "string"}, "description": "Optional path filters."},
+                        "focus": {"type": "string", "description": "Optional review focus (e.g. concurrency, security, Unreal rules)."},
+                        "rigor": {"type": "string", "enum": ["fast", "verified", "judged"], "description": "Default 'judged'."},
+                        "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
+                        "async_job": {"type": "boolean"},
+                    },
+                    "additionalProperties": False,
+                },
+                annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+                fn=lambda a: _maybe_async("worker_review_diff", a),
             ),
             ToolDef(
                 name="worker_batch_map",
                 tier="read",
-                description="Dual-GPU parallel map-reduce across BOTH spark-0452 and nimopc simultaneously. Audits or extracts structured findings across up to 50 files in parallel.",
+                description="Semaphore-paced dual-GPU parallel map-reduce across spark-0452 (2 slots) and nimopc (1 slot) simultaneously over up to 50 files.",
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "paths": {"type": "array", "items": {"type": "string"}, "description": "Files, folders, or globs to process in parallel."},
-                        "task_prompt": {"type": "string", "description": "Per-file check or extraction instruction."},
-                        "concurrency": {"type": "integer", "description": "Parallel workers across GPU fleet (1..4, default 3)."},
+                        "paths": {"type": "array", "items": {"type": "string"}},
+                        "task_prompt": {"type": "string"},
+                        "concurrency": {"type": "integer", "description": "1..4 (default 3: 2 spark + 1 nimopc)."},
                         "output_format": {"type": "string", "enum": ["brief", "json"]},
                         "max_lines_per_file": {"type": "integer"},
+                        "async_job": {"type": "boolean"},
                     },
                     "required": ["paths", "task_prompt"],
                     "additionalProperties": False,
                 },
                 annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
-                fn=lambda a: coordinator.batch_map(
-                    paths=list(a.get("paths") or []),
-                    task_prompt=str(a.get("task_prompt") or ""),
-                    concurrency=int(a.get("concurrency") or 3),
-                    output_format=str(a.get("output_format") or "brief"),
-                    max_lines_per_file=int(a.get("max_lines_per_file") or 350),
-                ),
+                fn=lambda a: _maybe_async("worker_batch_map", a),
             ),
             ToolDef(
                 name="worker_draft_file",
                 tier="standard",
-                description="Spec-to-file code, test, DataTable, or Blender script generator (`standard` & `full` modes). Reads `reference_paths` locally, drafts file (staging `.draft` if overwrite=false), runs optional `verify_cmd` with up to 2 self-repairs, and returns a compact diff.",
+                description="Spec-to-file generator (`standard` & `full` modes). Stages `.draft` when `overwrite=false`, runs allowlisted `verify_cmd` with bounded self-repair, and optionally Cross-Host Judges.",
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "target_path": {"type": "string", "description": "Destination file path."},
-                        "spec": {"type": "string", "description": "Exact contract, signatures, and constraints for the file."},
-                        "reference_paths": {"type": "array", "items": {"type": "string"}, "description": "Existing local files to align types/imports with."},
-                        "overwrite": {"type": "boolean", "description": "Overwrite existing target_path in place (default false -> writes <target>.draft if target exists)."},
-                        "verify_cmd": {
-                            "type": "array",
-                            "items": {"type": "string"},
-                            "description": "Optional local verification command argv (use '{target}' placeholder for written file path).",
-                        },
-                        "verify_cwd": {"type": "string", "description": "Optional working directory for verify_cmd."},
-                        "max_repairs": {"type": "integer", "description": "Bounded self-repair attempts if verify_cmd fails (0..3, default 2)."},
+                        "target_path": {"type": "string"},
+                        "spec": {"type": "string"},
+                        "reference_paths": {"type": "array", "items": {"type": "string"}},
+                        "overwrite": {"type": "boolean"},
+                        "verify_cmd": {"type": "array", "items": {"type": "string"}, "description": "Allowlisted test/compiler argv (`{target}` placeholder supported)."},
+                        "verify_cwd": {"type": "string"},
+                        "max_repairs": {"type": "integer"},
+                        "rigor": {"type": "string", "enum": ["verified", "judged"]},
                         "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
+                        "async_job": {"type": "boolean"},
                     },
                     "required": ["target_path", "spec"],
                     "additionalProperties": False,
                 },
                 annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
-                fn=lambda a: coordinator.draft_file(
-                    target_path=str(a.get("target_path") or ""),
-                    spec=str(a.get("spec") or ""),
-                    reference_paths=list(a.get("reference_paths") or []),
-                    overwrite=bool(a.get("overwrite", False)),
-                    verify_cmd=a.get("verify_cmd"),
-                    verify_cwd=str(a.get("verify_cwd") or ""),
-                    max_repairs=int(a.get("max_repairs", 2)),
-                    prefer_node=str(a.get("prefer_node") or "auto"),
-                ),
+                fn=lambda a: _maybe_async("worker_draft_file", a),
+            ),
+            ToolDef(
+                name="worker_run_evals",
+                tier="standard",
+                description="Execute the `local-gpu-worker` Golden Evaluation benchmark suite (`offline` deterministic or live dual-GPU) and optionally write a Markdown scorecard.",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "offline": {"type": "boolean", "description": "Run deterministic verifier evals only without GPU calls."},
+                        "case_filter": {"type": "string", "description": "Optional case ID substring filter."},
+                        "report_path": {"type": "string", "description": "Optional Markdown report output path."},
+                        "async_job": {"type": "boolean"},
+                    },
+                    "additionalProperties": False,
+                },
+                annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+                fn=lambda a: _maybe_async("worker_run_evals", a),
             ),
             ToolDef(
                 name="worker_swap_spark_model",
                 tier="destructive",
-                description="Evict the currently loaded 80GB model on spark-0452 (:8099) and hot-swap a different catalog model (`full` mode only). Call without `confirmation_token` first, obtain human approval, then re-call with `confirmation_token`.",
+                description="Hot-swap the 80GB resident vLLM model on spark-0452 (:8099) with forgiving 600-900s `/health` polling (`full` mode only). Call without `confirmation_token` first, get human approval, then pass `confirmation_token`.",
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "model_id": {"type": "string", "description": "Target model ID from spark-0452 catalog (e.g. 'qwen4-35b-a3b', 'nemotron-3.5-lightning')."},
+                        "model_id": {"type": "string", "description": "Target catalog model ID on spark-0452."},
+                        "timeout_seconds": {"type": "integer", "description": "Swap readiness timeout (360..1200, default 900s)."},
+                        "async_job": {"type": "boolean", "description": "Run swap in background job so client never times out."},
                         "confirmation_token": {"type": "string", "description": "Single-use confirmation token after human approval."},
                     },
                     "required": ["model_id"],
@@ -303,7 +419,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                         {
                             "ok": True,
                             "status": "confirmation_required",
-                            "summary": f"Hot-swap spark-0452 (:8099) VRAM weights to `{a.get('model_id')}` (~45-90s reload).",
+                            "summary": f"Hot-swap spark-0452 (:8099) resident vLLM model to `{a.get('model_id')}` (up to 6-15 min reload).",
                             "confirmation_token": confirms.issue("swap_spark_model", a),
                             "expires_in_seconds": 120,
                         }
@@ -311,7 +427,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                         else (
                             {"ok": False, "error": err, "violations": [err]}
                             if (err := confirms.consume(str(a.get("confirmation_token") or ""), "swap_spark_model", a))
-                            else coordinator.swap_spark_model(str(a.get("model_id") or "").strip())
+                            else _maybe_async("worker_swap_spark_model", a)
                         )
                     )
                 ),
@@ -402,7 +518,7 @@ class PackMcpDispatcher:
                             "uri": GUIDE_URI,
                             "name": "gpu_worker_guide",
                             "title": f"{SERVER_TITLE} Guide",
-                            "description": "Operational guide and Pass-by-Path token-saving rules.",
+                            "description": "Operational guide, rigor gears, and state-machine verification rules.",
                             "mimeType": "text/markdown",
                         }
                     ]
@@ -421,6 +537,33 @@ class PackMcpDispatcher:
         return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
 
 
+def _run_detached_job_cli(job_id: str) -> int:
+    coord = GpuWorkerCoordinator()
+    rec = coord.store.get_job(job_id)
+    if rec is None:
+        return 1
+    coord.store.update_job(job_id, status="running", stage="starting")
+    try:
+        res = _execute_tool_sync(
+            rec.tool_name,
+            rec.arguments,
+            coord,
+            on_stage=lambda st: coord.store.update_job(job_id, status="running", stage=st),
+        )
+        final_status = "succeeded" if res.get("ok") else "failed"
+        coord.store.update_job(
+            job_id,
+            status=final_status,
+            stage="done",
+            result=res,
+            error=str(res.get("error") or ""),
+        )
+        return 0 if final_status == "succeeded" else 1
+    except Exception as exc:  # noqa: BLE001
+        coord.store.update_job(job_id, status="failed", stage="exception", error=str(exc))
+        return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     env_mode = os.environ.get("GPU_WORKER_MCP_MODE", "standard").strip() or "standard"
     ap = argparse.ArgumentParser(description=f"{SERVER_TITLE} MCP Server")
@@ -429,7 +572,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8798)
     ap.add_argument("--token-env", default="GPU_WORKER_MCP_TOKEN")
+    ap.add_argument("--run-job", default="", help="Internal detached async job runner.")
     args = ap.parse_args(argv)
+
+    if args.run_job.strip():
+        return _run_detached_job_cli(args.run_job.strip())
 
     disp = PackMcpDispatcher(mode=args.mode)
 

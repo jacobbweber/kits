@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adapter layer for `local-gpu-worker`: HTTP adapters for `spark-0452` vLLM & `nimopc` Ollama + local file/verify I/O."""
+"""Adapter layer for `local-gpu-worker` v2.0: vLLM/Ollama HTTP, local disk/git-diff I/O, detached jobs & telemetry."""
 
 from __future__ import annotations
 
@@ -10,15 +10,19 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import subprocess
+import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from worker_models import (
+    AsyncJobRecord,
     FileSlice,
     FleetSnapshot,
     InferenceRequest,
@@ -26,7 +30,7 @@ from worker_models import (
     ModelCapability,
     NodeStatus,
 )
-from worker_policy import classify_model_capability
+from worker_policy import classify_model_capability, validate_verify_command
 
 DEFAULT_SPARK_URLS = (
     os.environ.get("SPARK_VLLM_URL", "").strip(),
@@ -48,6 +52,10 @@ _LOG_ERROR_RE = re.compile(
 _OLLAMA_SHOW_CACHE: dict[tuple[str, str], tuple[list[str], int]] = {}
 
 
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _http_json(
     url: str,
     *,
@@ -66,7 +74,7 @@ def _http_json(
 
 
 class SparkVllmAdapter:
-    """Adapter for `spark-0452` OpenAI-compatible `vllm-gateway` (`:8099`)."""
+    """Adapter for `spark-0452` `vllm-gateway` (`:8099`, `--max-num-seqs 2`, `SWAP_TIMEOUT_S=900`)."""
 
     def __init__(self, candidate_urls: tuple[str, ...] = DEFAULT_SPARK_URLS) -> None:
         self.candidate_urls = tuple(dict.fromkeys(u.rstrip("/") for u in candidate_urls if u))
@@ -77,13 +85,14 @@ class SparkVllmAdapter:
             try:
                 health = _http_json(f"{base}/health", timeout=timeout)
                 cat = _http_json(f"{base}/v1/models", timeout=timeout)
+                up_ok = bool(health.get("upstream_healthy", False))
                 loaded_id = str(health.get("loaded_model") or "")
                 caps: list[ModelCapability] = []
                 for item in cat.get("data") or []:
                     mid = str(item.get("id") or "")
                     if not mid:
                         continue
-                    is_loaded = bool(item.get("loaded")) or (mid == loaded_id)
+                    is_loaded = bool(item.get("loaded")) or (mid == loaded_id and bool(loaded_id))
                     caps.append(
                         classify_model_capability(
                             node_id="spark",
@@ -95,13 +104,18 @@ class SparkVllmAdapter:
                         )
                     )
                 active = tuple(m.model_id for m in caps if m.loaded)
+                is_ready = up_ok and len(active) > 0
+                node_state = "ready" if is_ready else ("swapping" if health.get("status") == "ok" else "offline")
                 return NodeStatus(
                     node_id="spark",
                     provider="vllm",
                     base_url=base,
-                    healthy=bool(health.get("upstream_healthy", True)) and len(caps) > 0,
+                    healthy=is_ready,
+                    state=node_state,
+                    concurrency_limit=2,
                     active_loaded_models=active,
                     models=tuple(caps),
+                    error="" if is_ready else "vLLM upstream is mid-swap or warming up",
                 )
             except Exception as exc:  # noqa: BLE001
                 last_err = f"{base}: {exc}"
@@ -110,6 +124,8 @@ class SparkVllmAdapter:
             provider="vllm",
             base_url=self.candidate_urls[0] if self.candidate_urls else "",
             healthy=False,
+            state="offline",
+            concurrency_limit=2,
             error=last_err,
         )
 
@@ -160,13 +176,20 @@ class SparkVllmAdapter:
                 elapsed_ms=elapsed,
             )
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            raw_err = exc.read().decode("utf-8", errors="replace")
+            try:
+                err_obj = json.loads(raw_err).get("error") or {}
+                if err_obj.get("type") == "model_crash_loop":
+                    tail = "\n".join(err_obj.get("last_logs") or [])
+                    raw_err = f"{err_obj.get('message')} | logs: {tail}"
+            except Exception:  # noqa: BLE001
+                pass
             return InferenceResult(
                 ok=False,
                 node_id="spark",
                 model_id=model_id,
                 elapsed_ms=int((time.monotonic() - t0) * 1000),
-                error=f"HTTP {exc.code}: {detail}",
+                error=f"HTTP {exc.code}: {raw_err[:700]}",
             )
         except Exception as exc:  # noqa: BLE001
             return InferenceResult(
@@ -177,9 +200,68 @@ class SparkVllmAdapter:
                 error=str(exc),
             )
 
+    def swap_and_poll(
+        self,
+        base_url: str,
+        model_id: str,
+        *,
+        timeout_seconds: int = 900,
+        poll_interval: float = 3.0,
+        on_stage: Callable[[str], None] | None = None,
+    ) -> InferenceResult:
+        """Forgiving 6-15 minute swap handler matching `vllm-gateway` `SWAP_TIMEOUT_S=900`."""
+        t0 = time.monotonic()
+        deadline = t0 + max(60, timeout_seconds)
+        if on_stage:
+            on_stage(f"triggering_swap_to_{model_id}")
+
+        res = self.complete(
+            base_url,
+            model_id,
+            InferenceRequest(
+                system_prompt="",
+                user_prompt="Reply with READY.",
+                max_tokens=16,
+                temperature=0.0,
+                enable_thinking=False,
+                timeout_seconds=timeout_seconds,
+            ),
+        )
+        if res.ok:
+            return res
+        if "model_crash_loop" in res.error or "HTTP 404" in res.error:
+            return res
+
+        # If client socket timed out mid-swap, keep polling /health up to deadline
+        while time.monotonic() < deadline:
+            if on_stage:
+                elapsed_s = int(time.monotonic() - t0)
+                on_stage(f"polling_health_{elapsed_s}s")
+            try:
+                h = _http_json(f"{base_url.rstrip('/')}/health", timeout=5.0)
+                if h.get("upstream_healthy") and h.get("loaded_model") == model_id:
+                    return InferenceResult(
+                        ok=True,
+                        node_id="spark",
+                        model_id=model_id,
+                        content="READY",
+                        elapsed_ms=int((time.monotonic() - t0) * 1000),
+                    )
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(poll_interval)
+
+        return InferenceResult(
+            ok=False,
+            node_id="spark",
+            model_id=model_id,
+            elapsed_ms=int((time.monotonic() - t0) * 1000),
+            error=f"Swap to {model_id} did not become healthy within {timeout_seconds}s ({res.error})",
+        )
+
 
 class NimoOllamaAdapter:
-    """Adapter for `nimopc` Ollama ROCm server (`:11434`)."""
+    """Adapter for `nimopc` Ollama ROCm (`:11434`, `MAX_LOADED_MODELS=1`, `NUM_PARALLEL=1`, `keep_alive=24h`)."""
 
     def __init__(self, candidate_urls: tuple[str, ...] = DEFAULT_NIMO_URLS) -> None:
         self.candidate_urls = tuple(dict.fromkeys(u.rstrip("/") for u in candidate_urls if u))
@@ -227,11 +309,14 @@ class NimoOllamaAdapter:
                             size_gb=size_gb,
                         )
                     )
+                is_ready = len(caps) > 0
                 return NodeStatus(
                     node_id="nimopc",
                     provider="ollama",
                     base_url=base,
-                    healthy=len(caps) > 0,
+                    healthy=is_ready,
+                    state="ready" if is_ready else "offline",
+                    concurrency_limit=1,
                     active_loaded_models=tuple(sorted(loaded_names)),
                     models=tuple(caps),
                 )
@@ -242,6 +327,8 @@ class NimoOllamaAdapter:
             provider="ollama",
             base_url=self.candidate_urls[0] if self.candidate_urls else "",
             healthy=False,
+            state="offline",
+            concurrency_limit=1,
             error=last_err,
         )
 
@@ -260,10 +347,11 @@ class NimoOllamaAdapter:
             "messages": messages,
             "stream": False,
             "think": bool(req.enable_thinking),
+            "keep_alive": req.keep_alive or "24h",
             "options": {
                 "temperature": req.temperature,
                 "num_predict": req.max_tokens,
-                "num_ctx": min(max(req.context_window_hint, 8192), 131072),
+                "num_ctx": min(max(req.context_window_hint, 8192), 65536),
             },
         }
         try:
@@ -305,9 +393,9 @@ class NimoOllamaAdapter:
 
 
 class WorkspaceIoAdapter:
-    """Local filesystem & bounded subprocess adapter executing on the active Antigravity host."""
+    """Deterministic local file, Probe context expansion, `git diff`, and allowlisted verifier I/O."""
 
-    SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "Binaries", "Intermediate", "DerivedDataCache"}
+    SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", ".state", "Binaries", "Intermediate", "DerivedDataCache"}
     BINARY_EXTS = {
         ".uasset", ".umap", ".blend", ".fbx", ".glb", ".png", ".jpg", ".jpeg", ".webp",
         ".exe", ".dll", ".pdb", ".so", ".dylib", ".zip", ".tar", ".gz", ".pyc", ".sav",
@@ -319,7 +407,6 @@ class WorkspaceIoAdapter:
         seen: set[Path] = set()
         for raw in patterns:
             p = Path(raw).expanduser()
-            matches: list[Path]
             if any(ch in raw for ch in ("*", "?", "[")):
                 matches = [Path(m) for m in sorted(glob.glob(str(p), recursive=True))]
             elif p.is_dir():
@@ -341,59 +428,150 @@ class WorkspaceIoAdapter:
                     seen.add(resolved)
                     found.append(resolved)
                     if len(found) >= max_files:
-                        return found
-        return found
+                        return sorted(found, key=lambda item: str(item).lower())
+        return sorted(found, key=lambda item: str(item).lower())
 
     @staticmethod
     def read_file_slice(
         path: Path,
         *,
-        max_lines: int = 500,
+        max_lines: int = 450,
         log_mode: bool = False,
         tail_lines: int = 220,
+        start_line: int = 1,
     ) -> FileSlice:
-        raw_text = path.read_text(encoding="utf-8", errors="replace")
+        raw_text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
         lines = raw_text.splitlines()
         total = len(lines)
 
         is_log = log_mode or path.suffix.lower() in {".log", ".out", ".err"} or total > 2500
-        if is_log and total > max_lines:
-            err_hits: list[str] = []
+        if is_log and total > max_lines and start_line == 1:
+            selected_map: dict[int, str] = {}
+            err_blocks: list[str] = []
             for idx, line in enumerate(lines, start=1):
                 if _LOG_ERROR_RE.search(line):
-                    start = max(0, idx - 3)
-                    end = min(total, idx + 2)
-                    snippet = "\n".join(f"L{ln}: {lines[ln - 1]}" for ln in range(start + 1, end + 1))
-                    err_hits.append(snippet)
-                    if len(err_hits) >= 35:
+                    lo = max(1, idx - 2)
+                    hi = min(total, idx + 2)
+                    chunk = []
+                    for ln in range(lo, hi + 1):
+                        selected_map[ln] = lines[ln - 1]
+                        chunk.append(f"L{ln}: {lines[ln - 1]}")
+                    err_blocks.append("\n".join(chunk))
+                    if len(err_blocks) >= 35:
                         break
             tail_start = max(1, total - tail_lines + 1)
-            tail_block = "\n".join(f"L{ln}: {lines[ln - 1]}" for ln in range(tail_start, total + 1))
+            tail_chunk = []
+            for ln in range(tail_start, total + 1):
+                selected_map[ln] = lines[ln - 1]
+                tail_chunk.append(f"L{ln}: {lines[ln - 1]}")
+
             combined = (
                 "--- MATCHED ERROR WINDOWS ---\n"
-                + ("\n---\n".join(err_hits) if err_hits else "(no regex error lines matched)")
+                + ("\n---\n".join(err_blocks) if err_blocks else "(no regex error lines matched)")
                 + f"\n\n--- LOG TAIL (L{tail_start}..L{total}) ---\n"
-                + tail_block
+                + "\n".join(tail_chunk)
             )
+            ordered_map = tuple(sorted(selected_map.items(), key=lambda kv: kv[0]))
             return FileSlice(
                 path=str(path),
                 total_lines=total,
-                included_lines=min(total, tail_lines + len(err_hits) * 4),
+                included_lines=len(ordered_map),
                 truncated=True,
                 mode="log_tail_and_errors",
                 content=combined,
+                start_line=1,
+                end_line=total,
+                line_map=ordered_map,
             )
 
-        sliced = lines[:max_lines]
-        numbered = "\n".join(f"L{i}: {line}" for i, line in enumerate(sliced, start=1))
+        s_idx = max(1, min(start_line, max(1, total)))
+        e_idx = min(total, s_idx + max_lines - 1)
+        sub_lines = lines[s_idx - 1 : e_idx]
+        lmap = tuple((ln_no, sub_lines[ln_no - s_idx]) for ln_no in range(s_idx, e_idx + 1))
+        numbered = "\n".join(f"L{ln_no}: {txt}" for ln_no, txt in lmap)
+        mode = "full" if (s_idx == 1 and e_idx == total) else ("head" if s_idx == 1 else "window")
         return FileSlice(
             path=str(path),
             total_lines=total,
-            included_lines=len(sliced),
-            truncated=(total > max_lines),
-            mode="head" if total > max_lines else "full",
+            included_lines=len(lmap),
+            truncated=(len(lmap) < total),
+            mode=mode,
             content=numbered,
+            start_line=s_idx,
+            end_line=e_idx,
+            line_map=lmap,
         )
+
+    @classmethod
+    def expand_slices_for_probe(
+        cls,
+        slices: list[FileSlice],
+        failed_anchors: tuple[tuple[str, int], ...],
+        radius: int = 100,
+    ) -> tuple[list[FileSlice], bool]:
+        """Immutable `EXPAND_PROBE` step: widens truncated file slices around unverified anchors."""
+        anchor_map: dict[str, list[int]] = {}
+        for p, ln in failed_anchors:
+            anchor_map.setdefault(p, []).append(ln)
+
+        updated: list[FileSlice] = []
+        changed = False
+        for sl in slices:
+            if sl.mode == "git_diff" or not sl.truncated:
+                updated.append(sl)
+                continue
+            p = Path(sl.path)
+            if not p.is_file():
+                updated.append(sl)
+                continue
+            anchors = anchor_map.get(sl.path)
+            if anchors:
+                lo = max(1, min(anchors) - radius)
+                hi = min(sl.total_lines, max(anchors) + radius)
+                span = max(hi - lo + 1, sl.included_lines + radius)
+                new_sl = cls.read_file_slice(p, max_lines=min(span, 900), start_line=lo)
+                changed = True
+                updated.append(new_sl)
+            else:
+                new_max = min(sl.total_lines, sl.included_lines + 250)
+                if new_max > sl.included_lines:
+                    updated.append(cls.read_file_slice(p, max_lines=new_max, start_line=1))
+                    changed = True
+                else:
+                    updated.append(sl)
+        return updated, changed
+
+    @staticmethod
+    def capture_git_diff(
+        repo_path: str,
+        *,
+        base_ref: str = "HEAD",
+        staged_only: bool = False,
+        paths: list[str] | None = None,
+        timeout_sec: int = 30,
+    ) -> tuple[bool, str]:
+        repo = Path(repo_path).expanduser().resolve()
+        if not repo.is_dir():
+            return False, f"Repository directory not found: {repo}"
+        cmd = ["git", "-C", str(repo), "diff", "--no-color", "--no-ext-diff", "--unified=5"]
+        if staged_only:
+            cmd.append("--staged")
+        elif base_ref.strip():
+            cmd.append(base_ref.strip())
+        if paths:
+            cmd.append("--")
+            cmd.extend(paths)
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout_sec,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return False, (proc.stderr or proc.stdout or f"git diff exited {proc.returncode}").strip()
+        return True, proc.stdout or ""
 
     @staticmethod
     def load_images_b64(image_paths: list[str], max_images: int = 4) -> list[tuple[str, str]]:
@@ -433,11 +611,15 @@ class WorkspaceIoAdapter:
 
     @staticmethod
     def run_verify_command(command: list[str], cwd: Path | None = None, timeout_sec: int = 60) -> tuple[bool, str]:
+        allowed, reason = validate_verify_command(command)
+        if not allowed:
+            return False, f"VERIFY_CMD_POLICY_REFUSAL: {reason}"
         proc = subprocess.run(
             command,
             cwd=str(cwd) if cwd else None,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout_sec,
             check=False,
         )
@@ -445,8 +627,145 @@ class WorkspaceIoAdapter:
         return proc.returncode == 0, combined[-3000:]
 
 
+class StateStoreAdapter:
+    """Atomic disk-backed `.state/` manager for async background jobs and compact JSONL telemetry."""
+
+    def __init__(self, state_dir: Path | None = None) -> None:
+        env_dir = os.environ.get("GPU_WORKER_STATE_DIR", "").strip()
+        if state_dir is not None:
+            self.root = state_dir.expanduser().resolve()
+        elif env_dir:
+            self.root = Path(env_dir).expanduser().resolve()
+        else:
+            self.root = Path(__file__).resolve().parent.parent / ".state"
+        self.jobs_dir = self.root / "jobs"
+        self.telemetry_file = self.root / "telemetry.jsonl"
+
+    def _job_path(self, job_id: str) -> Path:
+        safe = re.sub(r"[^a-zA-Z0-9_-]", "", job_id)
+        return self.jobs_dir / f"{safe}.json"
+
+    def _write_atomic(self, dest: Path, data: dict[str, Any]) -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(f".{dest.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
+        os.replace(tmp, dest)
+
+    def create_job(self, tool_name: str, arguments: dict[str, Any]) -> AsyncJobRecord:
+        self.jobs_dir.mkdir(parents=True, exist_ok=True)
+        now = _utc_now()
+        jid = f"job_{int(time.time())}_{secrets.token_hex(4)}"
+        clean_args = {k: v for k, v in arguments.items() if k != "async_job"}
+        rec = AsyncJobRecord(
+            job_id=jid,
+            tool_name=tool_name,
+            status="queued",
+            stage="queued",
+            created_at_utc=now,
+            updated_at_utc=now,
+            arguments=clean_args,
+        )
+        self._write_atomic(self._job_path(jid), rec.to_dict())
+        self._prune_old_jobs()
+        return rec
+
+    def update_job(
+        self,
+        job_id: str,
+        *,
+        status: str | None = None,
+        stage: str | None = None,
+        result: dict[str, Any] | None = None,
+        error: str | None = None,
+    ) -> AsyncJobRecord | None:
+        cur = self.get_job(job_id)
+        if cur is None:
+            return None
+        updated = AsyncJobRecord(
+            job_id=cur.job_id,
+            tool_name=cur.tool_name,
+            status=status or cur.status,
+            stage=stage or cur.stage,
+            created_at_utc=cur.created_at_utc,
+            updated_at_utc=_utc_now(),
+            arguments=cur.arguments,
+            result=result if result is not None else cur.result,
+            error=error if error is not None else cur.error,
+        )
+        self._write_atomic(self._job_path(job_id), updated.to_dict())
+        return updated
+
+    def get_job(self, job_id: str) -> AsyncJobRecord | None:
+        p = self._job_path(job_id)
+        if not p.is_file():
+            return None
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            return AsyncJobRecord(**raw)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def list_jobs(self, limit: int = 15) -> list[dict[str, Any]]:
+        if not self.jobs_dir.is_dir():
+            return []
+        files = sorted(self.jobs_dir.glob("job_*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
+        out: list[dict[str, Any]] = []
+        for f in files[: max(1, min(limit, 50))]:
+            try:
+                raw = json.loads(f.read_text(encoding="utf-8"))
+                out.append(
+                    {
+                        "job_id": raw.get("job_id"),
+                        "tool_name": raw.get("tool_name"),
+                        "status": raw.get("status"),
+                        "stage": raw.get("stage"),
+                        "created_at_utc": raw.get("created_at_utc"),
+                        "updated_at_utc": raw.get("updated_at_utc"),
+                    }
+                )
+            except Exception:  # noqa: BLE001
+                continue
+        return out
+
+    def spawn_detached_worker(self, server_script: Path, job_id: str) -> None:
+        """Spawn pipe-isolated detached worker so stdio MCP stdout is NEVER inherited or blocked."""
+        cmd = [sys.executable, str(server_script.resolve()), "--run-job", job_id]
+        env = os.environ.copy()
+        env["GPU_WORKER_STATE_DIR"] = str(self.root)
+        kwargs: dict[str, Any] = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": True,
+            "env": env,
+        }
+        if sys.platform == "win32":
+            kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
+        else:
+            kwargs["start_new_session"] = True
+        proc = subprocess.Popen(cmd, **kwargs)  # noqa: S603
+        threading.Thread(target=proc.wait, daemon=True).start()
+
+    def _prune_old_jobs(self, keep: int = 80) -> None:
+        files = sorted(self.jobs_dir.glob("job_*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
+        for old in files[keep:]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+
+    def log_telemetry(self, event: dict[str, Any]) -> None:
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            if self.telemetry_file.is_file() and self.telemetry_file.stat().st_size > 2_000_000:
+                bak = self.telemetry_file.with_suffix(".jsonl.1")
+                os.replace(self.telemetry_file, bak)
+            record = {"ts": _utc_now(), **event}
+            with self.telemetry_file.open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write(json.dumps(record, separators=(",", ":")) + "\n")
+        except OSError:
+            pass
+
+
 def probe_fleet(spark: SparkVllmAdapter, nimo: NimoOllamaAdapter) -> FleetSnapshot:
-    s_status = spark.probe()
-    n_status = nimo.probe()
-    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return FleetSnapshot(nodes=(s_status, n_status), timestamp_utc=now_iso)
+    return FleetSnapshot(nodes=(spark.probe(), nimo.probe()), timestamp_utc=_utc_now())

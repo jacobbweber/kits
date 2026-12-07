@@ -1,0 +1,68 @@
+{
+  "version": "2.0",
+  "cases": [
+    {
+      "id": "case_01_planted_off_by_one",
+      "title": "Planted Horde-Night Off-by-One Cap Overflow (Critique + Judge)",
+      "kind": "critique_bug",
+      "filename": "wave_spawner.py",
+      "source": "class WaveSpawner:\n    MAX_ALIVE = 40\n\n    def __init__(self) -> None:\n        self.alive = 0\n\n    def spawn_tick(self, is_horde: bool) -> int:\n        batch = 2 if is_horde else 1\n        if self.alive < self.MAX_ALIVE:\n            self.alive += batch\n            return batch\n        return 0\n",
+      "problem": "Audit WaveSpawner.spawn_tick for any boundary condition where self.alive can exceed MAX_ALIVE (40).",
+      "expected_keywords": ["39", "41", "batch", "MAX_ALIVE"]
+    },
+    {
+      "id": "case_02_decoy_comment_trap",
+      "title": "Decoy TODO Race Comment vs Real ZeroDivisionError",
+      "kind": "decoy_trap",
+      "filename": "payouts.py",
+      "source": "import threading\n\nclass Ledger:\n    def __init__(self) -> None:\n        self._lock = threading.Lock()\n        self._ops = 0\n\n    def record_op(self) -> int:\n        # TODO: scary race condition here?! check later!\n        with self._lock:\n            self._ops += 1\n            return self._ops\n\n    def split_bounty(self, gold: int, party_members: list[str]) -> float:\n        share = gold / len(party_members)\n        return round(share, 2)\n",
+      "problem": "Find real runtime bugs in Ledger. Ignore safe code even if comments look alarming.",
+      "must_match_any": ["ZeroDivisionError", "party_members", "len(party_members)", "empty"],
+      "forbidden_line_range": [8, 12]
+    },
+    {
+      "id": "case_03_hallucination_and_drift_verifier",
+      "title": "Deterministic Verifier Catches Fabricated Quote & Auto-Heals +/-5 Line Drift",
+      "kind": "deterministic_verifier"
+    },
+    {
+      "id": "case_04_ooda_truthy_zero_config",
+      "title": "Multi-File OODA Root-Cause Orientation (Truthy '0' String Override)",
+      "kind": "ooda_trace",
+      "files": {
+        "env_loader.py": "import os\n\ndef load_retry_limit() -> int:\n    raw = os.environ.get('RETRY_LIMIT') or '3'\n    return int(raw)\n",
+        "client.py": "from env_loader import load_retry_limit\n\ndef fetch_with_retries( configured_str: str | None ) -> int:\n    # Bug: caller passes '0' expecting fallback to 3, or passes ''?\n    eff = configured_str if configured_str else str(load_retry_limit())\n    attempts = 0\n    for _ in range(int(eff)):\n        attempts += 1\n    return attempts\n"
+      },
+      "problem": "When `configured_str='0'` is passed to `fetch_with_retries('0')`, `attempts` returns `0` (zero tries at all, never even 1 initial call!). Run OODA orientation to pinpoint why and recommend the next action.",
+      "expected_keywords": ["0", "range", "configured_str", "attempts"]
+    },
+    {
+      "id": "case_05_git_diff_crlf_null_deref",
+      "title": "Windows CRLF Unified Git Diff Null/None Dereference Review",
+      "kind": "diff_review",
+      "raw_diff": "diff --git a/auth/session.py b/auth/session.py\r\nindex 1111111..2222222 100644\r\n--- a/auth/session.py\r\n+++ b/auth/session.py\r\n@@ -14,5 +14,8 @@ def extract_display_name(payload: dict) -> str:\r\n     user_id = str(payload.get('sub') or 'anon')\r\n-    return user_id\r\n+    nick = payload.get('nickname').strip()\r\n+    if nick:\r\n+        return nick\r\n+    return user_id\r\n",
+      "expected_line_min": 15,
+      "expected_line_max": 18,
+      "expected_keywords": ["None", "AttributeError", "nickname", "strip"]
+    },
+    {
+      "id": "case_06_large_log_error_triage",
+      "title": "600-Line Engine Log Compression & Cited Root-Error Extraction",
+      "kind": "log_triage",
+      "planted_line": 312,
+      "planted_error": "Error: BlueprintCompile: Accessed None trying to read property WaveHUD in BP_PlayerController",
+      "expected_keywords": ["WaveHUD", "BP_PlayerController", "Accessed None"]
+    },
+    {
+      "id": "case_07_draft_file_verified_unittest",
+      "title": "Spec-to-File Code Generation + Live `python -m unittest` Gate",
+      "kind": "draft_verified",
+      "spec": "Write a standalone Python 3.11 module containing:\n1. Function `compute_wave_budget(night: int, base: int = 5, per_night: int = 2) -> int`: raises ValueError if night < 1; computes `b = base + per_night * night`; if `night % 5 == 0`, returns `int(b * 1.75)` else `b`.\n2. A `unittest.TestCase` subclass `TestWaveBudget` testing night=1 (7), night=5 (int(15*1.75)==26), and night=0 raising ValueError, with `if __name__ == '__main__': unittest.main()`."
+    },
+    {
+      "id": "case_08_vision_and_dual_gpu_zero_eviction",
+      "title": "Pure-Stdlib PNG Vision QA (`nimopc/qwen4`) + Dual-GPU Batch Zero-Eviction Check",
+      "kind": "vision_and_batch"
+    }
+  ]
+}

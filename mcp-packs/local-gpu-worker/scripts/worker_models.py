@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Data Model layer for `local-gpu-worker`: plain typed structures with zero I/O."""
+"""Data Model layer for `local-gpu-worker` v2.0: typed immutable & state structures with zero I/O."""
 
 from __future__ import annotations
 
+import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -29,12 +30,14 @@ class ModelCapability:
 
 @dataclass(frozen=True)
 class NodeStatus:
-    """Health and model inventory snapshot for one local inference host."""
+    """Health, mid-swap state, concurrency cap, and model inventory for one inference host."""
 
     node_id: str  # "spark" | "nimopc"
     provider: str  # "vllm" | "ollama"
     base_url: str
     healthy: bool
+    state: str = "offline"  # "ready" | "swapping" | "offline"
+    concurrency_limit: int = 1
     active_loaded_models: tuple[str, ...] = ()
     models: tuple[ModelCapability, ...] = ()
     error: str = ""
@@ -45,6 +48,8 @@ class NodeStatus:
             "provider": self.provider,
             "base_url": self.base_url,
             "healthy": self.healthy,
+            "state": self.state,
+            "concurrency_limit": self.concurrency_limit,
             "active_loaded_models": list(self.active_loaded_models),
             "model_count": len(self.models),
             "models": [m.to_dict() for m in self.models],
@@ -60,7 +65,7 @@ class FleetSnapshot:
     timestamp_utc: str
 
     def healthy_nodes(self) -> list[NodeStatus]:
-        return [n for n in self.nodes if n.healthy]
+        return [n for n in self.nodes if n.healthy and n.state == "ready"]
 
     def get_node(self, node_id: str) -> NodeStatus | None:
         for n in self.nodes:
@@ -90,7 +95,7 @@ class RouteDecision:
     fallback_route: "RouteDecision | None" = None
 
     def to_dict(self) -> dict[str, Any]:
-        data = {
+        data: dict[str, Any] = {
             "node_id": self.node_id,
             "provider": self.provider,
             "base_url": self.base_url,
@@ -109,14 +114,136 @@ class RouteDecision:
 
 @dataclass(frozen=True)
 class FileSlice:
-    """Bounded slice of a local file read from disk outside the frontier context window."""
+    """Bounded slice of a local file or unified diff read outside the frontier context window."""
 
     path: str
     total_lines: int
     included_lines: int
     truncated: bool
-    mode: str  # "full" | "head" | "log_tail_and_errors"
+    mode: str  # "full" | "head" | "window" | "log_tail_and_errors" | "git_diff"
     content: str
+    start_line: int = 1
+    end_line: int = 1
+    line_map: tuple[tuple[int, str], ...] = ()  # ((1-based line_no, raw_text), ...)
+    removed_lines: tuple[str, ...] = ()  # Deleted lines in git_diff mode for fallback quote checks
+
+
+@dataclass
+class TransitionBudget:
+    """Strictly monotonic state-machine budget guaranteeing termination (zero livelock)."""
+
+    orient_remaining: int = 3
+    probe_remaining: int = 1
+    judge_remaining: int = 2
+    transitions_remaining: int = 10
+    deadline_monotonic: float = field(default_factory=lambda: time.monotonic() + 240.0)
+
+    def is_expired(self) -> bool:
+        return self.transitions_remaining <= 0 or time.monotonic() >= self.deadline_monotonic
+
+    def spend_transition(self) -> bool:
+        if self.is_expired():
+            return False
+        self.transitions_remaining -= 1
+        return True
+
+    def spend_orient(self) -> bool:
+        if self.orient_remaining <= 0 or not self.spend_transition():
+            return False
+        self.orient_remaining -= 1
+        return True
+
+    def spend_probe(self) -> bool:
+        if self.probe_remaining <= 0 or not self.spend_transition():
+            return False
+        self.probe_remaining -= 1
+        return True
+
+    def spend_judge(self) -> bool:
+        if self.judge_remaining <= 0 or not self.spend_transition():
+            return False
+        self.judge_remaining -= 1
+        return True
+
+
+@dataclass(frozen=True)
+class CitationCheck:
+    """Result of deterministic `Core / Policy` verification for one `{file, line, quote}` claim."""
+
+    file_query: str
+    resolved_path: str
+    claimed_line: int
+    verified_line: int
+    quote: str
+    status: str  # "VERIFIED" | "FILE_NOT_IN_CONTEXT" | "QUOTE_TOO_SHORT" | "QUOTE_NOT_FOUND"
+    hint: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class VerificationReport:
+    """Aggregate deterministic verification outcome from `Core / Policy`."""
+
+    passed: bool
+    failure_kind: str  # "NONE" | "INVALID_JSON" | "SCHEMA_INCOMPLETE" | "CITATION_UNGROUNDED"
+    parsed_data: Any = None
+    violations: tuple[str, ...] = ()
+    citations: tuple[CitationCheck, ...] = ()
+    failed_anchors: tuple[tuple[str, int], ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "passed": self.passed,
+            "failure_kind": self.failure_kind,
+            "violations": list(self.violations),
+            "citations_verified": sum(1 for c in self.citations if c.status == "VERIFIED"),
+            "citations_total": len(self.citations),
+            "failed_anchors": [{"path": p, "line": ln} for p, ln in self.failed_anchors],
+        }
+
+
+@dataclass(frozen=True)
+class JudgeOutcome:
+    """Cross-model adversarial Judge decision."""
+
+    status: str  # "PASS" | "REJECT" | "JUDGE_UNAVAILABLE"
+    judge_model: str
+    false_positive_indices: tuple[int, ...] = ()
+    critique: str = ""
+    elapsed_ms: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "judge_model": self.judge_model,
+            "false_positive_indices": list(self.false_positive_indices),
+            "critique": self.critique,
+            "elapsed_ms": self.elapsed_ms,
+        }
+
+
+@dataclass(frozen=True)
+class WorkflowTrace:
+    """Transparent execution trace returned with every v2.0 workflow call."""
+
+    terminal_status: str  # "DONE" | "VERIFIED_UNJUDGED" | "HONEST_PARTIAL"
+    rigor: str  # "fast" | "verified" | "judged"
+    states_visited: tuple[str, ...]
+    worker_model: str
+    judge_model: str = ""
+    repairs_used: int = 0
+    probes_used: int = 0
+    citations_verified: int = 0
+    citations_total: int = 0
+    judge_verdict: str = "SKIPPED"
+    source_tokens_offloaded: int = 0
+    elapsed_ms: int = 0
+    failure_reason: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -125,12 +252,13 @@ class InferenceRequest:
 
     system_prompt: str
     user_prompt: str
-    image_b64_list: tuple[ tuple[str, str], ... ] = ()  # ((mime_type, base64_data), ...)
+    image_b64_list: tuple[tuple[str, str], ...] = ()
     max_tokens: int = 2048
-    temperature: float = 0.1
+    temperature: float = 0.0
     enable_thinking: bool = False
     context_window_hint: int = 32768
     timeout_seconds: int = 120
+    keep_alive: str = "24h"
 
 
 @dataclass(frozen=True)
@@ -147,3 +275,21 @@ class InferenceResult:
     elapsed_ms: int = 0
     error: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AsyncJobRecord:
+    """Disk-backed background job state surviving across stdio and HTTP MCP calls."""
+
+    job_id: str
+    tool_name: str
+    status: str  # "queued" | "running" | "succeeded" | "failed"
+    stage: str
+    created_at_utc: str
+    updated_at_utc: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+    result: dict[str, Any] | None = None
+    error: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)

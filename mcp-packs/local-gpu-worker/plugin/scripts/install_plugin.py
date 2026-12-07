@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform installer packaging `local-gpu-worker` into `~/.gemini/config/plugins/local-gpu-worker`."""
+"""Cross-platform installer packaging `local-gpu-worker` v2.0 into `~/.gemini/config/plugins/local-gpu-worker`."""
 
 from __future__ import annotations
 
@@ -27,8 +27,16 @@ def default_target_dir() -> Path:
 def install_plugin(target_dir: Path, *, mode: str = "standard", python_cmd: str = "") -> Path:
     plugin_src = Path(__file__).resolve().parent.parent
     pack_root = plugin_src.parent
-    engine_scripts_src = pack_root / "scripts"
     dest = target_dir.expanduser().resolve()
+
+    # Preserve existing .state/ (jobs & telemetry) across plugin upgrades
+    preserved_state: Path | None = None
+    existing_state = dest / ".state"
+    if dest != plugin_src and existing_state.is_dir():
+        preserved_state = dest.parent / f".local-gpu-worker-state-bak-{os.getpid()}"
+        if preserved_state.exists():
+            shutil.rmtree(preserved_state)
+        shutil.move(str(existing_state), str(preserved_state))
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest != plugin_src:
@@ -37,13 +45,24 @@ def install_plugin(target_dir: Path, *, mode: str = "standard", python_cmd: str 
         shutil.copytree(
             plugin_src,
             dest,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", ".state"),
         )
+
+    if preserved_state is not None and preserved_state.is_dir():
+        shutil.move(str(preserved_state), str(dest / ".state"))
 
     dest_scripts = dest / "scripts"
     dest_scripts.mkdir(parents=True, exist_ok=True)
-    for py_file in engine_scripts_src.glob("*.py"):
+    for py_file in (pack_root / "scripts").glob("*.py"):
         shutil.copy2(py_file, dest_scripts / py_file.name)
+
+    for extra_dir in ("evals", "references"):
+        src_d = pack_root / extra_dir
+        if src_d.is_dir():
+            dst_d = dest / extra_dir
+            if dst_d.exists():
+                shutil.rmtree(dst_d)
+            shutil.copytree(src_d, dst_d, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
     resolved_python = python_cmd.strip() or sys.executable
     server_script = str((dest_scripts / "gpu_worker_mcp_server.py").resolve())
@@ -67,13 +86,13 @@ def install_plugin(target_dir: Path, *, mode: str = "standard", python_cmd: str 
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Install the local-gpu-worker Antigravity plugin on this host.")
+    ap = argparse.ArgumentParser(description="Install the local-gpu-worker v2.0 Antigravity plugin on this host.")
     ap.add_argument("--target-dir", type=Path, default=default_target_dir())
     ap.add_argument("--mode", default="standard", choices=["read_only", "standard", "full"])
     ap.add_argument("--python", default="", help="Optional explicit Python 3.11+ interpreter path.")
     args = ap.parse_args()
     installed = install_plugin(args.target_dir, mode=args.mode, python_cmd=args.python)
-    print(f"Installed local-gpu-worker plugin to: {installed}")
+    print(f"Installed local-gpu-worker v2.0 plugin to: {installed}")
     return 0
 
 

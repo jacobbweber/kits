@@ -1,49 +1,36 @@
-# `local-gpu-worker` — Multi-Host GPU Delegation Pack & Antigravity Plugin
+# `local-gpu-worker` v2.0 — Deterministic Workflow, Verifier, Cross-Host Judge & Eval MCP Pack
 
-Offloads bulk file reading, compiler/engine log triage, multimodal vision checks (`Qwen4` / `Gemma4`), second-opinion reasoning, verified code/test drafting, and dual-GPU parallel batch map-reduce across **`spark-0452`** (`vLLM` `:8099`, 262k context) and **`nimopc`** (`Ollama` ROCm `:11434`) at **$0 marginal token cost**.
+Portable, 100%-Python-stdlib MCP capability pack and cross-host Antigravity plugin orchestrating **`spark-0452`** (`vLLM` `:8099`, `nemotron-3.5-lightning` 262k NVFP4) and **`nimopc`** (`Ollama` ROCm `:11434`, `qwen4:latest` Reasoning + Vision + Code, `keep_alive="24h"`) at **$0 marginal token cost**.
 
----
-
-## Architecture (4 Core Building Blocks)
-
-```text
-  Antigravity (jarvis / spark-0452 / nimopc)
-       |  Pass-by-Path MCP call (0 raw file tokens in frontier context)
-       v
-  [Coordinator: worker_coordinator.py + gpu_worker_mcp_server.py]
-    ├── [Core / Policy: worker_policy.py]
-    │     Zero-thrash routing, dynamic model capability classification,
-    │     <think> stripping, code extraction, JSON validation, context clamping
-    ├── [Data Model: worker_models.py]
-    │     FleetSnapshot, ModelCapability, RouteDecision, InferenceRequest/Result
-    └── [Adapters: worker_adapters.py]
-          ├── SparkVllmAdapter   -> 192.168.1.218:8099 (Tailscale 100.108.68.79 fallback)
-          ├── NimoOllamaAdapter  -> 192.168.1.29:11434  (Tailscale 100.64.136.35 fallback)
-          └── WorkspaceIoAdapter -> Local host disk slices, error-window log parser, verify_cmd
-```
+See [references/architecture-v2.md](references/architecture-v2.md) for the complete 4-block specification, state-transition diagram, and pre-mortem mitigations, and [references/eval-benchmark-report.md](references/eval-benchmark-report.md) for live Golden Eval benchmarks.
 
 ---
 
-## One-Command Install on Any Host (`jarvis`, `spark-0452`, `nimopc`)
+## Key v2.0 Capabilities (11 Tools, 5-Rule Compliant)
+
+- **Rigor Gears (`fast` | `verified` | `judged`):** Fast `~2s` lookups vs. deterministic `NFKC` quote-verified + 2-strike `EXPAND_PROBE` + Cross-Host Adversarial Judged (`Qwen4` <-> `Nemotron`) state machines (`worker_inspect_files`, `worker_reason`, `worker_review_diff`).
+- **Pre-Commit Git Diff Auditor (`worker_review_diff`):** Runs `git diff` locally, maps CRLF-safe post-change `+L<line>` hunks, verifies quotes, and filters false alarms via Cross-Host Judge.
+- **Multimodal Vision & Verified Drafting:** `worker_inspect_visual` (`nimopc/qwen4:latest` with zero `spark-0452` weight swaps) and `worker_draft_file` (`.draft` protection + allowlisted `verify_cmd` self-repair loop).
+- **Semaphore-Paced Dual-GPU Batch & Detached Async Jobs:** `worker_batch_map` (`spark` x2 + `nimopc` x1) and `async_job=true` + `worker_job_status` backed by atomic `.state/jobs/<id>.json` files (+ `900s` `/health`-polled swap support in `full` mode).
+- **Golden Evaluation Suite (`worker_run_evals` / `scripts/worker_evals.py`):** 8-case benchmark suite testing planted bugs, decoy comments, hallucination catches, CRLF diffs, log triage, unittest-verified code drafting, vision QA, and zero-eviction residency.
+
+---
+
+## Install & Verify on Any Host (`jarvis`, `spark-0452`, `nimopc`)
 
 ```bash
-# Windows (jarvis) or Linux (spark-0452 / nimopc)
+# Install or upgrade plugin
 python mcp-packs/local-gpu-worker/plugin/scripts/install_plugin.py
-```
 
-The installer copies the self-contained plugin + pure-stdlib MCP server into `~/.gemini/config/plugins/local-gpu-worker/` and binds `mcp_config.json` to the host's active Python 3.11+ interpreter so local disk paths (`D:\...` on Windows or `/home/...` on Linux) work natively on every machine.
-
----
-
-## Verification
-
-```bash
-# 1. Isolated unit tests
+# Gate A: Unit & Adversarial Mock Suite (>= 28 tests)
 python -m unittest discover -s mcp-packs/local-gpu-worker/tests -v
 
-# 2. 5-Rule Self-Documenting MCP Pack compliance check
+# Gate B: 5-Rule MCP Pack Compliance Gate
 python mcp-packs/mcp-pack-authoring/scripts/mcp_pack_manage.py verify \
   --pack-id gpu-worker \
   --stdio-cmd "python mcp-packs/local-gpu-worker/scripts/gpu_worker_mcp_server.py --mode full" \
   --readonly-cmd "python mcp-packs/local-gpu-worker/scripts/gpu_worker_mcp_server.py --mode read_only"
+
+# Gate C: Live Dual-GPU Golden Evaluation Suite
+python mcp-packs/local-gpu-worker/scripts/worker_evals.py
 ```
