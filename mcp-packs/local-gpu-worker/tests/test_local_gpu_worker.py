@@ -611,6 +611,22 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
             proc.terminate()
             proc.wait(timeout=5)
 
+    def test_31_in_place_plugin_installer_preserves_state(self) -> None:
+        installer_dir = PACK_ROOT / "plugin" / "scripts"
+        if str(installer_dir) not in sys.path:
+            sys.path.insert(0, str(installer_dir))
+        import install_plugin as inst
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "local-gpu-worker"
+            state_marker = dest / ".state" / "keep.txt"
+            state_marker.parent.mkdir(parents=True, exist_ok=True)
+            state_marker.write_text("alive", encoding="utf-8")
+            inst.install_plugin(dest, mode="standard")
+            self.assertTrue((dest / "mcp_config.json").is_file())
+            self.assertTrue((dest / "scripts" / "worker_workflows.py").is_file())
+            self.assertEqual(state_marker.read_text(encoding="utf-8"), "alive")
+
 
 if __name__ == "__main__":
     unittest.main()
