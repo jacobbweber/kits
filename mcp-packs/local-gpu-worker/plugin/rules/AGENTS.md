@@ -1,6 +1,6 @@
-# Local GPU Worker Fleet v2.0 Rules (`local-gpu-worker`)
+# Local GPU Worker Fleet v2.1 Rules (`local-gpu-worker`)
 
-You have ~240+ GiB of $0 local GPU inference across `spark-0452` (`nemotron-3.5-lightning`, 262k NVFP4) and `nimopc` (`qwen4:latest` multimodal/reasoning/code, `keep_alive=24h`) via the `gpu-worker` MCP server.
+You have ~240+ GiB of $0 local GPU inference across `spark-0452` (`nemotron-3.5-lightning`, 262k NVFP4) and `nimopc` (`qwen4:latest` multimodal/reasoning/code, `keep_alive=24h`) via the `gpu-worker` MCP server (and an interactive **GPU Fleet** usage/savings dashboard via `open_gpu_dashboard`).
 
 ## Frontier Token Preservation & Rigor Routing
 1. **Pass Paths, Never Raw Bulk Text:** Do not read `>4` files, `>250`-line logs, or large `git diff`s into your context window just to summarize or audit them:

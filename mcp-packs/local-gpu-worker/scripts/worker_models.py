@@ -239,6 +239,12 @@ class WorkflowTrace:
     citations_total: int = 0
     judge_verdict: str = "SKIPPED"
     source_tokens_offloaded: int = 0
+    local_prompt_tokens: int = 0
+    local_completion_tokens: int = 0
+    judge_prompt_tokens: int = 0
+    judge_completion_tokens: int = 0
+    false_positives_caught: int = 0
+    images_inspected: int = 0
     elapsed_ms: int = 0
     failure_reason: str = ""
 

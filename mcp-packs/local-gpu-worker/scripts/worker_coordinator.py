@@ -25,6 +25,7 @@ from worker_models import (
     RouteDecision,
 )
 from worker_policy import (
+    aggregate_telemetry_dashboard,
     clamp_for_frontier_context,
     clean_model_text,
     extract_code_payload,
@@ -97,19 +98,32 @@ class GpuWorkerCoordinator:
 
     def _record_trace(self, tool_name: str, result: dict[str, Any]) -> dict[str, Any]:
         tr = result.get("workflow_trace") or {}
+        worker_model = str(tr.get("worker_model") or result.get("model_used") or "")
+        judge_model = str(tr.get("judge_model") or "")
+        w_host = str(tr.get("worker_host") or result.get("worker_host") or worker_model.split("/")[0] if "/" in worker_model else "")
+        j_host = str(judge_model.split("/")[0] if "/" in judge_model else "")
         self.store.log_telemetry(
             {
                 "tool": tool_name,
                 "ok": bool(result.get("ok")),
                 "rigor": tr.get("rigor", ""),
                 "terminal_status": tr.get("terminal_status", "DONE" if result.get("ok") else "ERROR"),
-                "worker_model": tr.get("worker_model") or result.get("model_used", ""),
-                "judge_model": tr.get("judge_model", ""),
-                "tokens_offloaded": tr.get("source_tokens_offloaded") or result.get("estimated_source_tokens_offloaded", 0),
-                "repairs_used": tr.get("repairs_used", result.get("repairs_used", 0)),
-                "probes_used": tr.get("probes_used", 0),
-                "citations_verified": tr.get("citations_verified", 0),
-                "elapsed_ms": tr.get("elapsed_ms") or result.get("elapsed_ms", 0),
+                "worker_model": worker_model,
+                "worker_host": w_host,
+                "judge_model": judge_model,
+                "judge_host": j_host,
+                "judge_verdict": tr.get("judge_verdict", ""),
+                "tokens_offloaded": int(tr.get("source_tokens_offloaded") or result.get("estimated_source_tokens_offloaded") or 0),
+                "local_prompt_tokens": int(tr.get("local_prompt_tokens") or result.get("local_prompt_tokens") or 0),
+                "local_completion_tokens": int(tr.get("local_completion_tokens") or result.get("local_completion_tokens") or 0),
+                "judge_prompt_tokens": int(tr.get("judge_prompt_tokens") or 0),
+                "judge_completion_tokens": int(tr.get("judge_completion_tokens") or 0),
+                "false_positives_caught": int(tr.get("false_positives_caught") or 0),
+                "images_inspected": int(tr.get("images_inspected") or result.get("images_inspected") or 0),
+                "repairs_used": int(tr.get("repairs_used") or result.get("repairs_used") or 0),
+                "probes_used": int(tr.get("probes_used") or 0),
+                "citations_verified": int(tr.get("citations_verified") or 0),
+                "elapsed_ms": int(tr.get("elapsed_ms") or result.get("elapsed_ms") or 0),
             }
         )
         return result
@@ -381,6 +395,10 @@ class GpuWorkerCoordinator:
         if not res.ok:
             return self._record_trace("worker_inspect_visual", {"ok": False, "error": res.error, "route": route.to_dict()})
 
+        pricing = self.store.load_pricing_config()
+        vis_tok_per_img = int(pricing.get("vision_tokens_per_image") or 1200)
+        est_vis_tokens = len(images) * vis_tok_per_img + max(100, len(prompt) // 4)
+
         if output_format == "json":
             valid, parsed, err = parse_and_validate_json(res.content, req_keys)
             if not valid:
@@ -391,6 +409,9 @@ class GpuWorkerCoordinator:
                     "ok": True,
                     "images_inspected": len(images),
                     "model_used": f"{res.node_id}/{res.model_id}",
+                    "estimated_source_tokens_offloaded": est_vis_tokens,
+                    "local_prompt_tokens": res.prompt_tokens,
+                    "local_completion_tokens": res.completion_tokens,
                     "elapsed_ms": res.elapsed_ms,
                     "data": parsed,
                 },
@@ -403,6 +424,9 @@ class GpuWorkerCoordinator:
                 "ok": True,
                 "images_inspected": len(images),
                 "model_used": f"{res.node_id}/{res.model_id}",
+                "estimated_source_tokens_offloaded": est_vis_tokens,
+                "local_prompt_tokens": res.prompt_tokens,
+                "local_completion_tokens": res.completion_tokens,
                 "elapsed_ms": res.elapsed_ms,
                 "analysis": clamped,
             },
@@ -487,6 +511,11 @@ class GpuWorkerCoordinator:
         if not res.ok:
             return self._record_trace("worker_draft_file", {"ok": False, "error": res.error, "route": route.to_dict()})
 
+        loc_in_tokens = res.prompt_tokens
+        loc_out_tokens = res.completion_tokens
+        j_in_tokens = 0
+        j_out_tokens = 0
+
         code_text = extract_code_payload(res.content)
         diff_preview, line_count = self.io.write_text_and_diff(actual_dest, code_text)
 
@@ -523,6 +552,8 @@ class GpuWorkerCoordinator:
                         timeout_seconds=180,
                     ),
                 )
+                loc_in_tokens += fix_res.prompt_tokens
+                loc_out_tokens += fix_res.completion_tokens
                 if not fix_res.ok:
                     break
                 code_text = extract_code_payload(fix_res.content)
@@ -548,6 +579,8 @@ class GpuWorkerCoordinator:
                     ),
                 )
                 judge_model = f"{j_route.node_id}/{j_route.model_id}"
+                j_in_tokens += j_res.prompt_tokens
+                j_out_tokens += j_res.completion_tokens
                 if j_res.ok:
                     ok_j, pj, _ = parse_and_validate_json(j_res.content, ["verdict"])
                     if ok_j and isinstance(pj, dict):
@@ -578,6 +611,11 @@ class GpuWorkerCoordinator:
                     "judge_verdict": judge_verdict,
                     "repairs_used": repairs_used,
                     "source_tokens_offloaded": est_tokens,
+                    "local_prompt_tokens": loc_in_tokens,
+                    "local_completion_tokens": loc_out_tokens,
+                    "judge_prompt_tokens": j_in_tokens,
+                    "judge_completion_tokens": j_out_tokens,
+                    "false_positives_caught": 1 if judge_verdict == "REJECT" else 0,
                     "elapsed_ms": elapsed_ms,
                 },
             },
@@ -610,10 +648,11 @@ class GpuWorkerCoordinator:
 
         bounded_workers = max(1, min(int(concurrency), len(slot_ring), 4))
 
-        def _process_one(idx_and_path: tuple[int, Path]) -> dict[str, Any]:
+        def _process_one(idx_and_path: tuple[int, Path]) -> tuple[dict[str, Any], int, int, int, str]:
             idx, file_path = idx_and_path
             route = slot_ring[idx % len(slot_ring)]
             sl = self.io.read_file_slice(file_path, max_lines=max_lines_per_file)
+            sl_tokens = max(1, len(sl.content) // 4)
             sys_p = (
                 "Return ONLY compact valid JSON for this file."
                 if output_format == "json"
@@ -631,25 +670,52 @@ class GpuWorkerCoordinator:
                 ),
             )
             if not res.ok:
-                return {"path": str(file_path), "ok": False, "model": f"{route.node_id}/{route.model_id}", "error": res.error}
+                return (
+                    {"path": str(file_path), "ok": False, "model": f"{route.node_id}/{route.model_id}", "error": res.error},
+                    sl_tokens,
+                    res.prompt_tokens,
+                    res.completion_tokens,
+                    route.node_id,
+                )
             if output_format == "json":
                 valid, parsed, err = parse_and_validate_json(res.content)
-                return {
+                return (
+                    {
+                        "path": str(file_path),
+                        "ok": valid,
+                        "model": f"{res.node_id}/{res.model_id}",
+                        "result": parsed if valid else clean_model_text(res.content)[:400],
+                        "validation_error": err,
+                    },
+                    sl_tokens,
+                    res.prompt_tokens,
+                    res.completion_tokens,
+                    res.node_id,
+                )
+            return (
+                {
                     "path": str(file_path),
-                    "ok": valid,
+                    "ok": True,
                     "model": f"{res.node_id}/{res.model_id}",
-                    "result": parsed if valid else clean_model_text(res.content)[:400],
-                    "validation_error": err,
-                }
-            return {
-                "path": str(file_path),
-                "ok": True,
-                "model": f"{res.node_id}/{res.model_id}",
-                "summary": clean_model_text(res.content)[:500],
-            }
+                    "summary": clean_model_text(res.content)[:500],
+                },
+                sl_tokens,
+                res.prompt_tokens,
+                res.completion_tokens,
+                res.node_id,
+            )
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=bounded_workers) as pool:
-            items = list(pool.map(_process_one, enumerate(resolved)))
+            batch_rows = list(pool.map(_process_one, enumerate(resolved)))
+
+        items = [r[0] for r in batch_rows]
+        batch_offloaded = sum(r[1] for r in batch_rows)
+        batch_loc_in = sum(r[2] for r in batch_rows)
+        batch_loc_out = sum(r[3] for r in batch_rows)
+        hosts_used = {r[4] for r in batch_rows if r[4]}
+        worker_summary = "+".join(sorted(hosts_used)) if len(hosts_used) > 1 else (
+            f"{pool_routes[0].node_id}/{pool_routes[0].model_id}" if pool_routes else ""
+        )
 
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         return self._record_trace(
@@ -658,7 +724,19 @@ class GpuWorkerCoordinator:
                 "ok": True,
                 "files_processed": len(items),
                 "nodes_utilized": [f"{r.node_id}/{r.model_id}" for r in pool_routes],
+                "estimated_source_tokens_offloaded": batch_offloaded,
                 "elapsed_ms": elapsed_ms,
+                "workflow_trace": {
+                    "terminal_status": "DONE",
+                    "rigor": "fast",
+                    "states_visited": ["OBSERVE", "BATCH_MAP", "DONE"],
+                    "worker_model": worker_summary,
+                    "worker_host": "multi" if len(hosts_used) > 1 else next(iter(hosts_used), ""),
+                    "source_tokens_offloaded": batch_offloaded,
+                    "local_prompt_tokens": batch_loc_in,
+                    "local_completion_tokens": batch_loc_out,
+                    "elapsed_ms": elapsed_ms,
+                },
                 "results": items,
             },
         )
@@ -699,3 +777,32 @@ class GpuWorkerCoordinator:
                 "base_url": spark_node.base_url,
             },
         )
+
+    def dashboard_data(
+        self,
+        *,
+        window: str = "all",
+        include_fleet: bool = True,
+        refresh_fleet: bool = False,
+    ) -> dict[str, Any]:
+        """Aggregate telemetry usage, cost-savings estimates, live fleet snapshot, and recent async jobs."""
+        events = self.store.read_telemetry_events(limit=5000)
+        pricing = self.store.load_pricing_config()
+        agg = aggregate_telemetry_dashboard(events, pricing, window=window)
+        payload: dict[str, Any] = {
+            "ok": True,
+            **agg,
+            "state_dir": str(self.store.root),
+            "jobs": self.store.list_jobs(limit=10),
+        }
+        if include_fleet:
+            payload["fleet"] = self.get_snapshot(refresh=refresh_fleet).to_dict()
+        return payload
+
+    def update_pricing_config(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Persist reference frontier pricing rates and return the updated dashboard snapshot."""
+        saved = self.store.save_pricing_config(payload)
+        window = str(payload.get("window") or "all")
+        data = self.dashboard_data(window=window, include_fleet=True, refresh_fleet=False)
+        data["pricing"] = saved
+        return data

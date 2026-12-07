@@ -8,7 +8,7 @@ description: >-
   well-specified code/tests to preserve frontier context and quota.
 ---
 
-# Local GPU Worker Fleet v2.0 (`local-gpu-worker`)
+# Local GPU Worker Fleet v2.1 (`local-gpu-worker`)
 
 Portable, 100%-stdlib MCP pack orchestrating **`spark-0452`** (`vLLM` `:8099`, `nemotron-3.5-lightning` 262k NVFP4, 2 slots) and **`nimopc`** (`Ollama` `:11434`, `qwen4:latest` 35B-A3B Reasoning+Vision+Code, 24h resident) behind deterministic state-machine guardrails.
 
@@ -26,6 +26,7 @@ Portable, 100%-stdlib MCP pack orchestrating **`spark-0452`** (`vLLM` `:8099`, `
 | **Draft Module / Test Suite / Builder** | `worker_draft_file` | `"verified"` or `"judged"` | Safe `.draft` default (`overwrite=false`), allowlisted `verify_cmd` self-repair (`<= 2x`), optional Judge. |
 | **Multi-File Audit (`10–50` files)** | `worker_batch_map` | *(dual-GPU)* | Hardware-semaphore paced (`spark` x2 + `nimopc` x1 simultaneously). |
 | **Long Jobs / 6–15m Swaps** | Any tool with `async_job=true` -> `worker_job_status` | *(detached)* | Atomic `.state/jobs/<id>.json` survives strict client timeouts & server restarts. |
+| **Usage, Cost Savings & Live Fleet UI** | `open_gpu_dashboard` | *(MCP App)* | Opens the native Antigravity **GPU Fleet** sidebar/side-pane dashboard (`ui://gpu-worker/dashboard.html`). |
 
 ---
 

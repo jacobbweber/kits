@@ -63,6 +63,11 @@ def install_plugin(target_dir: Path, *, mode: str = "standard", python_cmd: str 
                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
             )
 
+    ui_bundle = pack_root / "ui" / "dist" / "dashboard.html"
+    if ui_bundle.is_file():
+        (dest / "ui").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ui_bundle, dest / "ui" / "dashboard.html")
+
     resolved_python = python_cmd.strip() or sys.executable
     server_script = str((dest_scripts / "gpu_worker_mcp_server.py").resolve())
 
@@ -70,7 +75,7 @@ def install_plugin(target_dir: Path, *, mode: str = "standard", python_cmd: str 
         "mcpServers": {
             "gpu-worker": {
                 "command": resolved_python,
-                "args": [server_script, "--mode", mode],
+                "args": [server_script, "--mode", mode, "--state-dir", "${PLUGIN_DATA}"],
             }
         }
     }
@@ -91,7 +96,7 @@ def main() -> int:
     ap.add_argument("--python", default="", help="Optional explicit Python 3.11+ interpreter path.")
     args = ap.parse_args()
     installed = install_plugin(args.target_dir, mode=args.mode, python_cmd=args.python)
-    print(f"Installed local-gpu-worker v2.0 plugin to: {installed}")
+    print(f"Installed local-gpu-worker v2.1 plugin to: {installed}")
     return 0
 
 

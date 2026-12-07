@@ -149,7 +149,7 @@ class StateMachineRunner:
         worker_data: dict[str, Any],
         slices: list[FileSlice],
         report: VerificationReport,
-    ) -> JudgeOutcome:
+    ) -> tuple[JudgeOutcome, int, int]:
         windows = extract_judge_evidence_windows(slices, report.citations, radius=12)
         sys_prompt = (
             "You are an independent adversarial code & logic Judge. You receive a Worker's structured JSON claims "
@@ -180,20 +180,28 @@ class StateMachineRunner:
             ),
         )
         if not res.ok:
-            return JudgeOutcome(
-                status="JUDGE_UNAVAILABLE",
-                judge_model=f"{judge_route.node_id}/{judge_route.model_id}",
-                critique=f"Judge HTTP error: {res.error}",
-                elapsed_ms=res.elapsed_ms,
+            return (
+                JudgeOutcome(
+                    status="JUDGE_UNAVAILABLE",
+                    judge_model=f"{judge_route.node_id}/{judge_route.model_id}",
+                    critique=f"Judge HTTP error: {res.error}",
+                    elapsed_ms=res.elapsed_ms,
+                ),
+                res.prompt_tokens,
+                res.completion_tokens,
             )
 
         valid, parsed, err = parse_and_validate_json(res.content, ["verdict"])
         if not valid or not isinstance(parsed, dict):
-            return JudgeOutcome(
-                status="JUDGE_UNAVAILABLE",
-                judge_model=f"{judge_route.node_id}/{judge_route.model_id}",
-                critique=f"Judge returned unparseable verdict ({err})",
-                elapsed_ms=res.elapsed_ms,
+            return (
+                JudgeOutcome(
+                    status="JUDGE_UNAVAILABLE",
+                    judge_model=f"{judge_route.node_id}/{judge_route.model_id}",
+                    critique=f"Judge returned unparseable verdict ({err})",
+                    elapsed_ms=res.elapsed_ms,
+                ),
+                res.prompt_tokens,
+                res.completion_tokens,
             )
 
         verdict_raw = str(parsed.get("verdict") or "").strip().upper()
@@ -202,19 +210,27 @@ class StateMachineRunner:
         critique = str(parsed.get("critique") or "").strip()
 
         if verdict_raw not in ("PASS", "REJECT"):
-            return JudgeOutcome(
-                status="JUDGE_UNAVAILABLE",
-                judge_model=f"{judge_route.node_id}/{judge_route.model_id}",
-                critique=f"Unknown judge verdict '{verdict_raw}'",
-                elapsed_ms=res.elapsed_ms,
+            return (
+                JudgeOutcome(
+                    status="JUDGE_UNAVAILABLE",
+                    judge_model=f"{judge_route.node_id}/{judge_route.model_id}",
+                    critique=f"Unknown judge verdict '{verdict_raw}'",
+                    elapsed_ms=res.elapsed_ms,
+                ),
+                res.prompt_tokens,
+                res.completion_tokens,
             )
 
-        return JudgeOutcome(
-            status=verdict_raw,
-            judge_model=f"{res.node_id}/{res.model_id}",
-            false_positive_indices=fps,
-            critique=critique,
-            elapsed_ms=res.elapsed_ms,
+        return (
+            JudgeOutcome(
+                status=verdict_raw,
+                judge_model=f"{res.node_id}/{res.model_id}",
+                false_positive_indices=fps,
+                critique=critique,
+                elapsed_ms=res.elapsed_ms,
+            ),
+            res.prompt_tokens,
+            res.completion_tokens,
         )
 
     def execute(
@@ -271,6 +287,8 @@ class StateMachineRunner:
                     states_visited=tuple(states),
                     worker_model=worker_label,
                     source_tokens_offloaded=source_toks,
+                    local_prompt_tokens=res.prompt_tokens,
+                    local_completion_tokens=res.completion_tokens,
                     elapsed_ms=elapsed,
                     failure_reason=res.error,
                 )
@@ -284,6 +302,8 @@ class StateMachineRunner:
                 states_visited=tuple(states),
                 worker_model=worker_label,
                 source_tokens_offloaded=source_toks,
+                local_prompt_tokens=res.prompt_tokens,
+                local_completion_tokens=res.completion_tokens,
                 elapsed_ms=elapsed,
             )
             return {
@@ -313,6 +333,11 @@ class StateMachineRunner:
         last_report: VerificationReport | None = None
         last_judge: JudgeOutcome | None = None
         judge_model_used = ""
+        local_prompt_tokens = 0
+        local_completion_tokens = 0
+        judge_prompt_tokens = 0
+        judge_completion_tokens = 0
+        false_positives_caught = 0
 
         state = "ORIENT_JSON"
         terminal_status = "HONEST_PARTIAL"
@@ -355,6 +380,8 @@ class StateMachineRunner:
                         timeout_seconds=180,
                     ),
                 )
+                local_prompt_tokens += res.prompt_tokens
+                local_completion_tokens += res.completion_tokens
                 if not res.ok:
                     failure_reason = f"Worker inference error: {res.error}"
                     state = "HONEST_PARTIAL"
@@ -441,7 +468,7 @@ class StateMachineRunner:
                     on_stage(f"CROSS_HOST_JUDGE ({judge_route.node_id}/{judge_route.model_id})")
 
                 assert last_report is not None and isinstance(last_report.parsed_data, dict)
-                last_judge = self._run_judge_stage(
+                last_judge, j_in, j_out = self._run_judge_stage(
                     judge_route=judge_route,
                     problem=problem,
                     mode=mode,
@@ -449,6 +476,8 @@ class StateMachineRunner:
                     slices=slices,
                     report=last_report,
                 )
+                judge_prompt_tokens += j_in
+                judge_completion_tokens += j_out
                 judge_model_used = last_judge.judge_model
 
                 if last_judge.status == "JUDGE_UNAVAILABLE":
@@ -456,6 +485,8 @@ class StateMachineRunner:
                     state = "VERIFIED_UNJUDGED"
                 elif last_judge.status == "PASS":
                     # If Judge identified specific false-positive findings while passing overall, prune them cleanly
+                    if last_judge.false_positive_indices:
+                        false_positives_caught += len(last_judge.false_positive_indices)
                     if last_judge.false_positive_indices and isinstance(last_report.parsed_data.get("findings"), list):
                         drop = set(last_judge.false_positive_indices)
                         kept = [f for idx, f in enumerate(last_report.parsed_data["findings"]) if idx not in drop]
@@ -465,6 +496,7 @@ class StateMachineRunner:
                     terminal_status = "DONE"
                     state = "DONE"
                 else:  # REJECT
+                    false_positives_caught += max(1, len(last_judge.false_positive_indices))
                     if budget.orient_remaining > 0:
                         repairs_used += 1
                         fp_note = (
@@ -500,6 +532,11 @@ class StateMachineRunner:
             citations_total=cits_tot,
             judge_verdict=j_verdict,
             source_tokens_offloaded=source_toks,
+            local_prompt_tokens=local_prompt_tokens,
+            local_completion_tokens=local_completion_tokens,
+            judge_prompt_tokens=judge_prompt_tokens,
+            judge_completion_tokens=judge_completion_tokens,
+            false_positives_caught=false_positives_caught,
             elapsed_ms=elapsed_ms,
             failure_reason=failure_reason,
         )

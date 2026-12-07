@@ -11,6 +11,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -30,7 +31,7 @@ from worker_models import (
     ModelCapability,
     NodeStatus,
 )
-from worker_policy import classify_model_capability, validate_verify_command
+from worker_policy import classify_model_capability, normalize_pricing_config, validate_verify_command
 
 DEFAULT_SPARK_URLS = (
     os.environ.get("SPARK_VLLM_URL", "").strip(),
@@ -640,6 +641,7 @@ class StateStoreAdapter:
             self.root = Path(__file__).resolve().parent.parent / ".state"
         self.jobs_dir = self.root / "jobs"
         self.telemetry_file = self.root / "telemetry.jsonl"
+        self.pricing_file = self.root / "pricing.json"
 
     def _job_path(self, job_id: str) -> Path:
         safe = re.sub(r"[^a-zA-Z0-9_-]", "", job_id)
@@ -765,6 +767,66 @@ class StateStoreAdapter:
                 fh.write(json.dumps(record, separators=(",", ":")) + "\n")
         except OSError:
             pass
+
+    def read_telemetry_events(self, limit: int = 5000) -> list[dict[str, Any]]:
+        """Read compacted telemetry JSONL history (rotated `.jsonl.1` + current `.jsonl`), oldest to newest."""
+        events: list[dict[str, Any]] = []
+        candidates = (self.telemetry_file.with_suffix(".jsonl.1"), self.telemetry_file)
+        for path in candidates:
+            if not path.is_file():
+                continue
+            try:
+                with path.open("r", encoding="utf-8", errors="replace") as fh:
+                    for raw in fh:
+                        line = raw.strip()
+                        if not line:
+                            continue
+                        try:
+                            obj = json.loads(line)
+                            if isinstance(obj, dict):
+                                events.append(obj)
+                        except json.JSONDecodeError:
+                            continue
+            except OSError:
+                continue
+        cap = max(1, min(int(limit), 20000))
+        return events[-cap:]
+
+    def load_pricing_config(self) -> dict[str, Any]:
+        if not self.pricing_file.is_file():
+            return normalize_pricing_config(None)
+        try:
+            raw = json.loads(self.pricing_file.read_text(encoding="utf-8"))
+            return normalize_pricing_config(raw if isinstance(raw, dict) else None)
+        except Exception:  # noqa: BLE001
+            return normalize_pricing_config(None)
+
+    def save_pricing_config(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        norm = normalize_pricing_config(cfg)
+        self._write_atomic(self.pricing_file, norm)
+        return norm
+
+    def migrate_legacy_telemetry(self, legacy_state_dir: Path) -> bool:
+        """One-time migration of legacy `<pack>/.state/telemetry.jsonl` into persistent `--state-dir`."""
+        try:
+            legacy = legacy_state_dir.expanduser().resolve()
+        except OSError:
+            return False
+        if legacy == self.root:
+            return False
+        src_main = legacy / "telemetry.jsonl"
+        if self.telemetry_file.is_file() or not src_main.is_file():
+            return False
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_main, self.telemetry_file)
+            src_bak = legacy / "telemetry.jsonl.1"
+            dst_bak = self.telemetry_file.with_suffix(".jsonl.1")
+            if src_bak.is_file() and not dst_bak.exists():
+                shutil.copy2(src_bak, dst_bak)
+            return True
+        except OSError:
+            return False
 
 
 def probe_fleet(spark: SparkVllmAdapter, nimo: NimoOllamaAdapter) -> FleetSnapshot:

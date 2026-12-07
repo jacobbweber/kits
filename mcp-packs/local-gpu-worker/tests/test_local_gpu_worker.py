@@ -591,7 +591,7 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
                 try:
                     with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1.0) as r:
                         data = json.loads(r.read().decode("utf-8"))
-                        if data.get("ok") and data.get("version") == "2.0.0":
+                        if data.get("ok") and data.get("version") == "2.1.0":
                             healthy = True
                             break
                 except Exception:  # noqa: BLE001
@@ -606,7 +606,7 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
             )
             with urllib.request.urlopen(init_req, timeout=3.0) as r:
                 rpc = json.loads(r.read().decode("utf-8"))
-                self.assertEqual(rpc["result"]["serverInfo"]["version"], "2.0.0")
+                self.assertEqual(rpc["result"]["serverInfo"]["version"], "2.1.0")
         finally:
             proc.terminate()
             proc.wait(timeout=5)
@@ -625,7 +625,160 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
             inst.install_plugin(dest, mode="standard")
             self.assertTrue((dest / "mcp_config.json").is_file())
             self.assertTrue((dest / "scripts" / "worker_workflows.py").is_file())
+            self.assertTrue((dest / "ui" / "dashboard.html").is_file())
+            cfg_txt = (dest / "mcp_config.json").read_text(encoding="utf-8")
+            self.assertIn("${PLUGIN_DATA}", cfg_txt)
             self.assertEqual(state_marker.read_text(encoding="utf-8"), "alive")
+
+
+class TestDashboardAndUsageTelemetry(unittest.TestCase):
+    def test_32_aggregate_telemetry_handles_legacy_and_v21_rows(self) -> None:
+        from datetime import datetime, timezone
+        from worker_policy import aggregate_telemetry_dashboard, normalize_pricing_config
+
+        now = datetime(2026, 12, 7, 18, 0, 0, tzinfo=timezone.utc)
+        events = [
+            # Legacy v2.0 vision row with tokens_offloaded=0
+            {
+                "ts": "2026-12-07T15:52:15Z",
+                "tool": "worker_inspect_visual",
+                "ok": True,
+                "rigor": "",
+                "worker_model": "nimopc/qwen4:latest",
+                "tokens_offloaded": 0,
+                "elapsed_ms": 21000,
+            },
+            # Modern v2.1 judged reason row with token accounting + FP caught
+            {
+                "ts": "2026-12-07T16:30:00Z",
+                "tool": "worker_reason",
+                "ok": True,
+                "rigor": "judged",
+                "terminal_status": "DONE",
+                "worker_model": "spark/nemotron-3.5-lightning",
+                "judge_model": "nimopc/qwen4:latest",
+                "tokens_offloaded": 10000,
+                "local_prompt_tokens": 11200,
+                "local_completion_tokens": 1000,
+                "judge_prompt_tokens": 1400,
+                "judge_completion_tokens": 250,
+                "false_positives_caught": 2,
+                "repairs_used": 1,
+                "citations_verified": 4,
+                "elapsed_ms": 12000,
+            },
+            # Old event outside 24h window
+            {
+                "ts": "2026-11-20T10:00:00Z",
+                "tool": "worker_inspect_files",
+                "ok": True,
+                "rigor": "fast",
+                "worker_model": "spark/nemotron-3.5-lightning",
+                "tokens_offloaded": 5000,
+                "local_completion_tokens": 200,
+                "elapsed_ms": 2000,
+            },
+        ]
+        pricing = normalize_pricing_config({"preset": "frontier_pro"})
+        dash_all = aggregate_telemetry_dashboard(events, pricing, window="all", now_utc=now)
+        self.assertEqual(dash_all["summary"]["total_runs"], 3)
+        self.assertEqual(dash_all["summary"]["images_inspected"], 1)
+        # 1200 (legacy vision est) + 10000 + 5000 = 16200
+        self.assertEqual(dash_all["summary"]["tokens_offloaded"], 16200)
+        self.assertEqual(dash_all["summary"]["local_completion_tokens"], 1200)
+        self.assertEqual(dash_all["summary"]["false_positives_caught"], 2)
+        self.assertEqual(dash_all["summary"]["judge_tokens"], 1650)
+
+        dash_24h = aggregate_telemetry_dashboard(events, pricing, window="24h", now_utc=now)
+        self.assertEqual(dash_24h["summary"]["total_runs"], 2)
+        self.assertEqual(dash_24h["summary"]["tokens_offloaded"], 11200)
+
+    def test_33_state_store_pricing_and_legacy_migration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            legacy = Path(tmp) / "legacy_state"
+            target = Path(tmp) / "plugin_data"
+            legacy.mkdir()
+            (legacy / "telemetry.jsonl").write_text(
+                '{"ts":"2026-12-07T06:00:00Z","tool":"worker_reason","ok":true,"tokens_offloaded":420}\n',
+                encoding="utf-8",
+            )
+            store = StateStoreAdapter(state_dir=target)
+            self.assertTrue(store.migrate_legacy_telemetry(legacy))
+            self.assertFalse(store.migrate_legacy_telemetry(legacy))  # Idempotent once migrated
+            events = store.read_telemetry_events()
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["tokens_offloaded"], 420)
+
+            saved = store.save_pricing_config({"preset": "frontier_flagship", "vision_tokens_per_image": 1500})
+            self.assertEqual(saved["preset"], "frontier_flagship")
+            self.assertEqual(saved["input_per_1m_usd"], 5.0)
+            self.assertEqual(store.load_pricing_config()["vision_tokens_per_image"], 1500)
+
+    def test_34_mcp_app_dashboard_resource_and_tool_metadata(self) -> None:
+        from gpu_worker_mcp_server import DASHBOARD_MIME, DASHBOARD_URI
+
+        ro = PackMcpDispatcher(mode="read_only")
+        ro_tools = ro.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]
+        ro_by_name = {t["name"]: t for t in ro_tools}
+        self.assertIn("open_gpu_dashboard", ro_by_name)
+        self.assertIn("app_get_dashboard_data", ro_by_name)
+        self.assertNotIn("app_update_pricing_config", ro_by_name)  # Rule 4: non-readOnly excluded in read_only
+        self.assertEqual(ro_by_name["open_gpu_dashboard"]["_meta"]["ui"]["resourceUri"], DASHBOARD_URI)
+        self.assertEqual(ro_by_name["app_get_dashboard_data"]["_meta"]["ui"]["visibility"], ["app"])
+
+        std = PackMcpDispatcher(mode="standard")
+        std_names = {t["name"] for t in std.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]}
+        self.assertIn("app_update_pricing_config", std_names)
+
+        rlist = std.handle({"jsonrpc": "2.0", "id": 3, "method": "resources/list"})["result"]["resources"]
+        uris = {r["uri"]: r for r in rlist}
+        self.assertIn(DASHBOARD_URI, uris)
+        self.assertEqual(uris[DASHBOARD_URI]["mimeType"], DASHBOARD_MIME)
+
+        rread = std.handle({"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": DASHBOARD_URI}})
+        html = rread["result"]["contents"][0]["text"]
+        self.assertIn("GPU Fleet Usage", html)
+        self.assertIn("<script>", html)
+
+    def test_35_open_gpu_dashboard_empty_args_and_pricing_update(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = StateStoreAdapter(state_dir=Path(tmp))
+            snap = _make_snapshot()
+            spark = FakeNodeAdapter("spark", snap.nodes[0], [])
+            nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [])
+            coord = GpuWorkerCoordinator(spark=spark, nimo=nimo, state_store=store)
+            store.log_telemetry(
+                {
+                    "tool": "worker_reason",
+                    "ok": True,
+                    "rigor": "judged",
+                    "worker_model": "spark/nemotron-3.5-lightning",
+                    "tokens_offloaded": 2000,
+                    "local_completion_tokens": 500,
+                    "elapsed_ms": 1000,
+                }
+            )
+            disp = PackMcpDispatcher(mode="standard", coordinator=coord)
+            opened = disp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "open_gpu_dashboard", "arguments": {}}})
+            self.assertFalse(opened["result"]["isError"])
+            sc = opened["result"]["structuredContent"]
+            self.assertEqual(sc["summary"]["total_runs"], 1)
+            self.assertEqual(sc["summary"]["tokens_offloaded"], 2000)
+
+            upd = disp.handle(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "app_update_pricing_config",
+                        "arguments": {"preset": "custom", "input_per_1m_usd": 10.0, "output_per_1m_usd": 20.0},
+                    },
+                }
+            )
+            self.assertFalse(upd["result"]["isError"])
+            # (2000 / 1M * 10) + (500 / 1M * 20) = 0.02 + 0.01 = 0.03
+            self.assertAlmostEqual(upd["result"]["structuredContent"]["summary"]["estimated_cost_saved_usd"], 0.03, places=4)
 
 
 if __name__ == "__main__":

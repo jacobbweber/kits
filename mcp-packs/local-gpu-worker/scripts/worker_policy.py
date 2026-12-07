@@ -7,6 +7,7 @@ import json
 import os
 import re
 import unicodedata
+from datetime import datetime, timedelta, timezone
 from pathlib import PurePath
 from typing import Any
 
@@ -868,3 +869,362 @@ def clamp_for_frontier_context(text: str, max_chars: int = 6000) -> tuple[str, b
         f"{text[:head]}\n\n... [clamped {len(text) - max_chars} chars to protect frontier context] ...\n\n{text[-tail:]}"
     )
     return clipped, True
+
+
+DEFAULT_PRICING_PRESETS: dict[str, dict[str, Any]] = {
+    "frontier_pro": {
+        "label": "Frontier Pro ($3 / $15 per 1M)",
+        "input_per_1m_usd": 3.0,
+        "output_per_1m_usd": 15.0,
+    },
+    "frontier_flagship": {
+        "label": "Frontier Flagship ($5 / $25 per 1M)",
+        "input_per_1m_usd": 5.0,
+        "output_per_1m_usd": 25.0,
+    },
+    "frontier_flash": {
+        "label": "Frontier Flash ($0.50 / $3 per 1M)",
+        "input_per_1m_usd": 0.5,
+        "output_per_1m_usd": 3.0,
+    },
+    "custom": {
+        "label": "Custom Rates",
+        "input_per_1m_usd": 3.0,
+        "output_per_1m_usd": 15.0,
+    },
+}
+
+
+def normalize_pricing_config(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Normalize reference pricing presets and rates for transparent cost-savings math."""
+    src = raw if isinstance(raw, dict) else {}
+    preset = str(src.get("preset") or "frontier_pro").strip()
+    if preset not in DEFAULT_PRICING_PRESETS:
+        preset = "frontier_pro"
+    base = DEFAULT_PRICING_PRESETS[preset]
+
+    def _nonneg_float(val: Any, fallback: float) -> float:
+        try:
+            num = float(val)
+        except (TypeError, ValueError):
+            return fallback
+        return max(0.0, round(num, 4))
+
+    def _nonneg_int(val: Any, fallback: int) -> int:
+        try:
+            num = int(val)
+        except (TypeError, ValueError):
+            return fallback
+        return max(0, num)
+
+    if preset != "custom" and "input_per_1m_usd" not in src and "output_per_1m_usd" not in src:
+        in_rate = float(base["input_per_1m_usd"])
+        out_rate = float(base["output_per_1m_usd"])
+    else:
+        in_rate = _nonneg_float(src.get("input_per_1m_usd"), float(base["input_per_1m_usd"]))
+        out_rate = _nonneg_float(src.get("output_per_1m_usd"), float(base["output_per_1m_usd"]))
+        if preset != "custom" and (
+            abs(in_rate - float(base["input_per_1m_usd"])) > 1e-6
+            or abs(out_rate - float(base["output_per_1m_usd"])) > 1e-6
+        ):
+            preset = "custom"
+            base = DEFAULT_PRICING_PRESETS["custom"]
+
+    vision_toks = _nonneg_int(src.get("vision_tokens_per_image"), 1200)
+    return {
+        "preset": preset,
+        "label": str(base["label"]),
+        "input_per_1m_usd": in_rate,
+        "output_per_1m_usd": out_rate,
+        "vision_tokens_per_image": vision_toks if vision_toks > 0 else 1200,
+    }
+
+
+def _parse_utc_ts(ts_str: str) -> datetime | None:
+    s = str(ts_str or "").strip()
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        try:
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+
+
+def _host_from_model(raw_host: Any, model_label: Any) -> str:
+    h = str(raw_host or "").strip().lower()
+    if h in ("spark", "nimopc"):
+        return h
+    m = str(model_label or "").strip().lower()
+    if m.startswith("spark/"):
+        return "spark"
+    if m.startswith("nimopc/"):
+        return "nimopc"
+    if "+" in m and ("spark" in m or "nimopc" in m):
+        return "multi"
+    return "other" if m else ""
+
+
+def aggregate_telemetry_dashboard(
+    events: list[dict[str, Any]],
+    pricing: dict[str, Any] | None = None,
+    *,
+    window: str = "all",
+    now_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Pure aggregator converting raw JSONL telemetry events into KPI, timeseries, host/tool breakdowns & run rows."""
+    clean_window = window if window in ("24h", "7d", "30d", "all") else "all"
+    cfg = normalize_pricing_config(pricing)
+    in_rate = float(cfg["input_per_1m_usd"])
+    out_rate = float(cfg["output_per_1m_usd"])
+    vis_per_img = int(cfg["vision_tokens_per_image"])
+
+    ref_now = now_utc or datetime.now(timezone.utc)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=timezone.utc)
+    cutoff: datetime | None = None
+    if clean_window == "24h":
+        cutoff = ref_now - timedelta(hours=24)
+    elif clean_window == "7d":
+        cutoff = ref_now - timedelta(days=7)
+    elif clean_window == "30d":
+        cutoff = ref_now - timedelta(days=30)
+
+    filtered: list[tuple[datetime | None, dict[str, Any]]] = []
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        dt = _parse_utc_ts(str(ev.get("ts") or ""))
+        if cutoff is not None:
+            if dt is None or dt < cutoff:
+                continue
+        filtered.append((dt, ev))
+
+    total_runs = 0
+    ok_runs = 0
+    error_runs = 0
+    tokens_offloaded = 0
+    local_prompt_tokens = 0
+    local_completion_tokens = 0
+    judge_tokens = 0
+    images_inspected = 0
+    repairs_used = 0
+    probes_used = 0
+    citations_verified = 0
+    false_positives_caught = 0
+    elapsed_sum = 0
+    input_savings_total = 0.0
+    output_savings_total = 0.0
+
+    ts_buckets: dict[str, dict[str, Any]] = {}
+    by_host: dict[str, dict[str, Any]] = {
+        "spark": {"host": "spark", "runs": 0, "judge_runs": 0, "tokens_offloaded": 0, "local_prompt_tokens": 0, "local_completion_tokens": 0, "elapsed_sum": 0},
+        "nimopc": {"host": "nimopc", "runs": 0, "judge_runs": 0, "tokens_offloaded": 0, "local_prompt_tokens": 0, "local_completion_tokens": 0, "elapsed_sum": 0},
+        "other": {"host": "other", "runs": 0, "judge_runs": 0, "tokens_offloaded": 0, "local_prompt_tokens": 0, "local_completion_tokens": 0, "elapsed_sum": 0},
+    }
+    by_tool: dict[str, dict[str, Any]] = {}
+    by_rigor: dict[str, dict[str, Any]] = {}
+    enriched_runs: list[dict[str, Any]] = []
+
+    for dt, ev in filtered:
+        tool = str(ev.get("tool") or "unknown")
+        ok = bool(ev.get("ok"))
+        rigor = str(ev.get("rigor") or "none").strip() or "none"
+        worker_model = str(ev.get("worker_model") or "")
+        judge_model = str(ev.get("judge_model") or "")
+        imgs = max(0, int(ev.get("images_inspected") or (1 if tool == "worker_inspect_visual" else 0)))
+        offloaded = max(0, int(ev.get("tokens_offloaded") or 0))
+        if tool == "worker_inspect_visual" and offloaded == 0:
+            offloaded = max(1, imgs) * vis_per_img
+
+        loc_in = max(0, int(ev.get("local_prompt_tokens") or 0))
+        loc_out = max(0, int(ev.get("local_completion_tokens") or 0))
+        j_in = max(0, int(ev.get("judge_prompt_tokens") or 0))
+        j_out = max(0, int(ev.get("judge_completion_tokens") or 0))
+        repairs = max(0, int(ev.get("repairs_used") or 0))
+        probes = max(0, int(ev.get("probes_used") or 0))
+        cits = max(0, int(ev.get("citations_verified") or 0))
+        fps = max(0, int(ev.get("false_positives_caught") or 0))
+        elapsed = max(0, int(ev.get("elapsed_ms") or 0))
+
+        ev_in_usd = (offloaded / 1_000_000.0) * in_rate
+        ev_out_usd = (loc_out / 1_000_000.0) * out_rate
+        ev_saved_usd = ev_in_usd + ev_out_usd
+
+        total_runs += 1
+        if ok:
+            ok_runs += 1
+        else:
+            error_runs += 1
+        tokens_offloaded += offloaded
+        local_prompt_tokens += loc_in
+        local_completion_tokens += loc_out
+        judge_tokens += j_in + j_out
+        images_inspected += imgs
+        repairs_used += repairs
+        probes_used += probes
+        citations_verified += cits
+        false_positives_caught += fps
+        elapsed_sum += elapsed
+        input_savings_total += ev_in_usd
+        output_savings_total += ev_out_usd
+
+        bucket_key = (
+            dt.strftime("%Y-%m-%d %H:00")
+            if (dt is not None and clean_window == "24h")
+            else (dt.strftime("%Y-%m-%d") if dt is not None else "unknown")
+        )
+        b = ts_buckets.setdefault(
+            bucket_key,
+            {"bucket": bucket_key, "runs": 0, "tokens_offloaded": 0, "local_completion_tokens": 0, "saved_usd": 0.0},
+        )
+        b["runs"] += 1
+        b["tokens_offloaded"] += offloaded
+        b["local_completion_tokens"] += loc_out
+        b["saved_usd"] = round(b["saved_usd"] + ev_saved_usd, 6)
+
+        whost = _host_from_model(ev.get("worker_host"), worker_model)
+        if whost == "multi":
+            # Split multi-host batch_map credit visibly across spark and nimopc (approx 2:1 when details omitted)
+            by_host["spark"]["runs"] += 1
+            by_host["nimopc"]["runs"] += 1
+            by_host["spark"]["tokens_offloaded"] += int(offloaded * 0.67)
+            by_host["nimopc"]["tokens_offloaded"] += offloaded - int(offloaded * 0.67)
+            by_host["spark"]["local_completion_tokens"] += int(loc_out * 0.67)
+            by_host["nimopc"]["local_completion_tokens"] += loc_out - int(loc_out * 0.67)
+            by_host["spark"]["elapsed_sum"] += elapsed
+            by_host["nimopc"]["elapsed_sum"] += elapsed
+        elif whost in by_host:
+            by_host[whost]["runs"] += 1
+            by_host[whost]["tokens_offloaded"] += offloaded
+            by_host[whost]["local_prompt_tokens"] += loc_in
+            by_host[whost]["local_completion_tokens"] += loc_out
+            by_host[whost]["elapsed_sum"] += elapsed
+        else:
+            by_host["other"]["runs"] += 1
+            by_host["other"]["tokens_offloaded"] += offloaded
+            by_host["other"]["local_prompt_tokens"] += loc_in
+            by_host["other"]["local_completion_tokens"] += loc_out
+            by_host["other"]["elapsed_sum"] += elapsed
+
+        jhost = _host_from_model(ev.get("judge_host"), judge_model)
+        if jhost in by_host:
+            by_host[jhost]["judge_runs"] += 1
+            by_host[jhost]["local_prompt_tokens"] += j_in
+            by_host[jhost]["local_completion_tokens"] += j_out
+
+        bt = by_tool.setdefault(
+            tool,
+            {"tool": tool, "runs": 0, "ok_runs": 0, "tokens_offloaded": 0, "local_completion_tokens": 0, "saved_usd": 0.0, "elapsed_sum": 0},
+        )
+        bt["runs"] += 1
+        if ok:
+            bt["ok_runs"] += 1
+        bt["tokens_offloaded"] += offloaded
+        bt["local_completion_tokens"] += loc_out
+        bt["saved_usd"] = round(bt["saved_usd"] + ev_saved_usd, 6)
+        bt["elapsed_sum"] += elapsed
+
+        br = by_rigor.setdefault(
+            rigor,
+            {"rigor": rigor, "runs": 0, "tokens_offloaded": 0, "repairs_used": 0, "false_positives_caught": 0},
+        )
+        br["runs"] += 1
+        br["tokens_offloaded"] += offloaded
+        br["repairs_used"] += repairs
+        br["false_positives_caught"] += fps
+
+        enriched_runs.append(
+            {
+                "ts": str(ev.get("ts") or ""),
+                "tool": tool,
+                "ok": ok,
+                "rigor": rigor,
+                "terminal_status": str(ev.get("terminal_status") or ("DONE" if ok else "ERROR")),
+                "worker_model": worker_model,
+                "judge_model": judge_model,
+                "judge_verdict": str(ev.get("judge_verdict") or ""),
+                "tokens_offloaded": offloaded,
+                "local_prompt_tokens": loc_in,
+                "local_completion_tokens": loc_out,
+                "judge_tokens": j_in + j_out,
+                "repairs_used": repairs,
+                "false_positives_caught": fps,
+                "citations_verified": cits,
+                "estimated_saved_usd": round(ev_saved_usd, 4),
+                "elapsed_ms": elapsed,
+            }
+        )
+
+    host_rows = []
+    for key in ("spark", "nimopc", "other"):
+        row = by_host[key]
+        runs_cnt = row["runs"]
+        if runs_cnt > 0 or row["judge_runs"] > 0 or key in ("spark", "nimopc"):
+            host_rows.append(
+                {
+                    "host": key,
+                    "runs": runs_cnt,
+                    "judge_runs": row["judge_runs"],
+                    "tokens_offloaded": row["tokens_offloaded"],
+                    "local_prompt_tokens": row["local_prompt_tokens"],
+                    "local_completion_tokens": row["local_completion_tokens"],
+                    "avg_elapsed_ms": int(row["elapsed_sum"] / runs_cnt) if runs_cnt else 0,
+                }
+            )
+
+    tool_rows = sorted(
+        (
+            {
+                "tool": t["tool"],
+                "runs": t["runs"],
+                "ok_runs": t["ok_runs"],
+                "tokens_offloaded": t["tokens_offloaded"],
+                "local_completion_tokens": t["local_completion_tokens"],
+                "saved_usd": round(t["saved_usd"], 4),
+                "avg_elapsed_ms": int(t["elapsed_sum"] / t["runs"]) if t["runs"] else 0,
+            }
+            for t in by_tool.values()
+        ),
+        key=lambda r: (r["tokens_offloaded"], r["runs"]),
+        reverse=True,
+    )
+
+    rigor_rows = sorted(by_rigor.values(), key=lambda r: r["runs"], reverse=True)
+    series = sorted(ts_buckets.values(), key=lambda r: r["bucket"])
+    recent = list(reversed(enriched_runs[-50:]))
+
+    total_saved = round(input_savings_total + output_savings_total, 4)
+    return {
+        "window": clean_window,
+        "pricing": cfg,
+        "presets": DEFAULT_PRICING_PRESETS,
+        "summary": {
+            "total_runs": total_runs,
+            "ok_runs": ok_runs,
+            "error_runs": error_runs,
+            "success_rate_pct": round((ok_runs / total_runs) * 100.0, 1) if total_runs else 100.0,
+            "tokens_offloaded": tokens_offloaded,
+            "local_prompt_tokens": local_prompt_tokens,
+            "local_completion_tokens": local_completion_tokens,
+            "judge_tokens": judge_tokens,
+            "total_local_tokens": local_prompt_tokens + local_completion_tokens + judge_tokens,
+            "images_inspected": images_inspected,
+            "repairs_used": repairs_used,
+            "probes_used": probes_used,
+            "citations_verified": citations_verified,
+            "false_positives_caught": false_positives_caught,
+            "estimated_cost_saved_usd": total_saved,
+            "input_savings_usd": round(input_savings_total, 4),
+            "output_savings_usd": round(output_savings_total, 4),
+            "avg_elapsed_ms": int(elapsed_sum / total_runs) if total_runs else 0,
+        },
+        "timeseries": series,
+        "by_host": host_rows,
+        "by_tool": tool_rows,
+        "by_rigor": rigor_rows,
+        "recent_runs": recent,
+    }

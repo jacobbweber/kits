@@ -23,22 +23,25 @@ PACK_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from worker_adapters import StateStoreAdapter  # noqa: E402
 from worker_coordinator import GpuWorkerCoordinator  # noqa: E402
 from worker_evals import run_eval_suite  # noqa: E402
 
 PACK_ID = "gpu-worker"
 SERVER_NAME = "gpu-worker-mcp"
-SERVER_TITLE = "Local GPU Worker Fleet v2.0 (spark-0452 vLLM + nimopc Ollama)"
-SERVER_VERSION = "2.0.0"
+SERVER_TITLE = "Local GPU Worker Fleet v2.1 (spark-0452 vLLM + nimopc Ollama)"
+SERVER_VERSION = "2.1.0"
 PACK_SUMMARY = (
     "Deterministic state-machine workflows, Pass-by-Path recon, git-diff review, Qwen4 vision QA, "
-    "Cross-Host Judging, verified drafting, async jobs, and Golden Evals across spark-0452 & nimopc."
+    "Cross-Host Judging, verified drafting, async jobs, Golden Evals, and usage/cost dashboard across spark-0452 & nimopc."
 )
 GUIDE_URI = "gpu-worker://guide"
+DASHBOARD_URI = "ui://gpu-worker/dashboard.html"
+DASHBOARD_MIME = "text/html;profile=mcp-app"
 
 HANDSHAKE_INSTRUCTIONS = (
-    "Local GPU Worker v2.0: deterministic Pass-by-Path recon, OODA/critique, diff review, vision, verified drafting & dual-GPU batch. "
-    "Read gpu-worker://guide (or call get_gpu_worker_guide) first."
+    "Local GPU Worker v2.1: deterministic Pass-by-Path recon, OODA/critique, diff review, vision, verified drafting, "
+    "dual-GPU batch & GPU Fleet dashboard. Read gpu-worker://guide (or call get_gpu_worker_guide) first."
 )
 
 MODE_TIERS = {
@@ -90,6 +93,16 @@ class ToolDef:
     input_schema: dict[str, Any]
     annotations: dict[str, bool]
     fn: Callable[[dict[str, Any]], dict[str, Any]]
+    title: str = ""
+    meta: dict[str, Any] | None = None
+
+
+def load_dashboard_html() -> str:
+    """Load the self-contained MCP App HTML bundle from installed `ui/dashboard.html` or repo `ui/dist/dashboard.html`."""
+    for candidate in (PACK_ROOT / "ui" / "dashboard.html", PACK_ROOT / "ui" / "dist" / "dashboard.html"):
+        if candidate.is_file():
+            return candidate.read_text(encoding="utf-8", errors="replace")
+    return "<!DOCTYPE html><html><body><h3>GPU Fleet Dashboard bundle not found. Run npm run build in ui/.</h3></body></html>"
 
 
 def render_guide(mode: str, tool_names: Sequence[str], ttl: int = 120) -> str:
@@ -238,6 +251,74 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                 },
                 annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
                 fn=lambda a: coordinator.job_status(job_id=str(a.get("job_id") or ""), limit=int(a.get("limit") or 15)),
+            ),
+            ToolDef(
+                name="open_gpu_dashboard",
+                tier="read",
+                title="GPU Fleet",
+                description="Open the interactive Antigravity GPU Fleet usage, token-offload, cost-savings, and live residency dashboard (`ui://gpu-worker/dashboard.html`).",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "window": {"type": "string", "enum": ["24h", "7d", "30d", "all"], "description": "Time window (default 'all')."},
+                        "refresh_fleet": {"type": "boolean", "description": "Probe live hosts before opening (default false)."},
+                    },
+                    "additionalProperties": False,
+                },
+                annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+                meta={
+                    "ui": {"resourceUri": DASHBOARD_URI},
+                    "com.google.antigravity/ui": {
+                        "entrypoints": [
+                            {"type": "aux_pane", "title": "GPU Fleet"},
+                            {"type": "global", "title": "GPU Fleet"},
+                        ]
+                    },
+                },
+                fn=lambda a: coordinator.dashboard_data(
+                    window=str(a.get("window") or "all"),
+                    include_fleet=True,
+                    refresh_fleet=bool(a.get("refresh_fleet", False)),
+                ),
+            ),
+            ToolDef(
+                name="app_get_dashboard_data",
+                tier="read",
+                description="App-only telemetry, cost-savings, and fleet status query for the GPU Fleet MCP App.",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "window": {"type": "string", "enum": ["24h", "7d", "30d", "all"]},
+                        "refresh_fleet": {"type": "boolean"},
+                    },
+                    "additionalProperties": False,
+                },
+                annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+                meta={"ui": {"visibility": ["app"]}},
+                fn=lambda a: coordinator.dashboard_data(
+                    window=str(a.get("window") or "all"),
+                    include_fleet=True,
+                    refresh_fleet=bool(a.get("refresh_fleet", False)),
+                ),
+            ),
+            ToolDef(
+                name="app_update_pricing_config",
+                tier="standard",
+                description="App-only reference pricing rate updater for the GPU Fleet MCP App (`standard` and `full` modes).",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "preset": {"type": "string"},
+                        "input_per_1m_usd": {"type": "number"},
+                        "output_per_1m_usd": {"type": "number"},
+                        "vision_tokens_per_image": {"type": "integer"},
+                        "window": {"type": "string"},
+                    },
+                    "additionalProperties": False,
+                },
+                annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+                meta={"ui": {"visibility": ["app"]}},
+                fn=lambda a: coordinator.update_pricing_config(a),
             ),
             ToolDef(
                 name="worker_inspect_files",
@@ -474,21 +555,20 @@ class PackMcpDispatcher:
         if method == "ping":
             return {"jsonrpc": "2.0", "id": req_id, "result": {}}
         if method == "tools/list":
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "tools": [
-                        {
-                            "name": t.name,
-                            "description": t.description,
-                            "inputSchema": t.input_schema,
-                            "annotations": t.annotations,
-                        }
-                        for t in self.tools.values()
-                    ]
-                },
-            }
+            serialized_tools: list[dict[str, Any]] = []
+            for t in self.tools.values():
+                entry: dict[str, Any] = {
+                    "name": t.name,
+                    "description": t.description,
+                    "inputSchema": t.input_schema,
+                    "annotations": t.annotations,
+                }
+                if t.title:
+                    entry["title"] = t.title
+                if t.meta:
+                    entry["_meta"] = t.meta
+                serialized_tools.append(entry)
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": serialized_tools}}
         if method == "tools/call":
             t = self.tools.get(str(params.get("name") or ""))
             if t is None:
@@ -499,11 +579,25 @@ class PackMcpDispatcher:
             except Exception as exc:  # noqa: BLE001
                 res = {"ok": False, "error": str(exc), "violations": [str(exc)]}
             ok = bool(res.get("ok", True))
+            if t.name == "open_gpu_dashboard" and ok and isinstance(res.get("summary"), dict):
+                s = res["summary"]
+                compact_text = json.dumps(
+                    {
+                        "ok": True,
+                        "window": res.get("window", "all"),
+                        "summary": s,
+                        "pricing": res.get("pricing"),
+                        "ui_resource": DASHBOARD_URI,
+                    },
+                    indent=2,
+                )
+            else:
+                compact_text = json.dumps(res, indent=2)
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "content": [{"type": "text", "text": json.dumps(res, indent=2)}],
+                    "content": [{"type": "text", "text": compact_text}],
                     "structuredContent": res,
                     "isError": not ok,
                 },
@@ -520,18 +614,42 @@ class PackMcpDispatcher:
                             "title": f"{SERVER_TITLE} Guide",
                             "description": "Operational guide, rigor gears, and state-machine verification rules.",
                             "mimeType": "text/markdown",
-                        }
+                        },
+                        {
+                            "uri": DASHBOARD_URI,
+                            "name": "gpu_worker_dashboard",
+                            "title": "GPU Fleet Usage & Cost-Savings Dashboard",
+                            "description": "Interactive MCP App showing tokens offloaded, cost savings, host split, and recent local GPU runs.",
+                            "mimeType": DASHBOARD_MIME,
+                            "_meta": {"ui": {"prefersBorder": False}},
+                        },
                     ]
                 },
             }
         if method == "resources/read":
-            if params.get("uri") != GUIDE_URI:
-                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32002, "message": f"Resource not found: {params.get('uri')}"}}
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {"contents": [{"uri": GUIDE_URI, "mimeType": "text/markdown", "text": render_guide(self.mode, list(self.tools))}]},
-            }
+            uri = params.get("uri")
+            if uri == GUIDE_URI:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {"contents": [{"uri": GUIDE_URI, "mimeType": "text/markdown", "text": render_guide(self.mode, list(self.tools))}]},
+                }
+            if uri == DASHBOARD_URI:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "contents": [
+                            {
+                                "uri": DASHBOARD_URI,
+                                "mimeType": DASHBOARD_MIME,
+                                "text": load_dashboard_html(),
+                                "_meta": {"ui": {"prefersBorder": False}},
+                            }
+                        ]
+                    },
+                }
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32002, "message": f"Resource not found: {uri}"}}
         if method == "prompts/list":
             return {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": []}}
         return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
@@ -572,13 +690,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8798)
     ap.add_argument("--token-env", default="GPU_WORKER_MCP_TOKEN")
+    ap.add_argument("--state-dir", default="", help="Persistent state directory for telemetry, pricing, and async jobs.")
     ap.add_argument("--run-job", default="", help="Internal detached async job runner.")
     args = ap.parse_args(argv)
 
     if args.run_job.strip():
         return _run_detached_job_cli(args.run_job.strip())
 
-    disp = PackMcpDispatcher(mode=args.mode)
+    state_store: StateStoreAdapter | None = None
+    if args.state_dir.strip():
+        resolved_state = Path(args.state_dir).expanduser().resolve()
+        os.environ["GPU_WORKER_STATE_DIR"] = str(resolved_state)
+        state_store = StateStoreAdapter(resolved_state)
+        state_store.migrate_legacy_telemetry(PACK_ROOT / ".state")
+
+    disp = PackMcpDispatcher(mode=args.mode, coordinator=GpuWorkerCoordinator(state_store=state_store))
 
     if not args.http:
         if sys.platform == "win32":

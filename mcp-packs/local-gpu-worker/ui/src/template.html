@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local GPU Worker Fleet Dashboard</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <div id="app" class="shell">
+    <header class="topbar">
+      <div class="title-block">
+        <div class="title-row">
+          <span class="dot-logo" aria-hidden="true"></span>
+          <h1>GPU Fleet Usage &amp; Savings</h1>
+          <span id="state-dir-pill" class="pill muted" title="Telemetry persistence directory">telemetry</span>
+        </div>
+        <p id="subtitle" class="subtitle">Offload metrics across spark-0452 (vLLM) and nimopc (Ollama ROCm)</p>
+      </div>
+      <div class="controls">
+        <div class="segmented" role="group" aria-label="Time window">
+          <button type="button" class="seg-btn" data-window="24h">24h</button>
+          <button type="button" class="seg-btn" data-window="7d">7d</button>
+          <button type="button" class="seg-btn" data-window="30d">30d</button>
+          <button type="button" class="seg-btn active" data-window="all">All</button>
+        </div>
+        <button type="button" id="btn-pricing" class="btn secondary">Pricing</button>
+        <button type="button" id="btn-refresh" class="btn primary">Refresh</button>
+      </div>
+    </header>
+
+    <section id="pricing-drawer" class="card drawer hidden" aria-label="Reference pricing configuration">
+      <div class="drawer-header">
+        <div>
+          <h2>Reference Cost-Savings Formula</h2>
+          <p class="muted-text" id="formula-preview">
+            Estimated Savings = (Offloaded Input / 1M × Rate) + (Local Output / 1M × Rate)
+          </p>
+        </div>
+        <button type="button" id="btn-close-pricing" class="icon-btn" aria-label="Close pricing panel">&times;</button>
+      </div>
+      <form id="pricing-form" class="pricing-grid">
+        <label class="field">
+          <span>Reference Frontier Tier</span>
+          <select id="in-preset" name="preset">
+            <option value="frontier_pro">Frontier Pro ($3 / $15 per 1M)</option>
+            <option value="frontier_flagship">Frontier Flagship ($5 / $25 per 1M)</option>
+            <option value="frontier_flash">Frontier Flash ($0.50 / $3 per 1M)</option>
+            <option value="custom">Custom Rates</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Input Rate ($ / 1M tok)</span>
+          <input id="in-input-rate" type="number" step="0.01" min="0" value="3" />
+        </label>
+        <label class="field">
+          <span>Output Rate ($ / 1M tok)</span>
+          <input id="in-output-rate" type="number" step="0.01" min="0" value="15" />
+        </label>
+        <label class="field">
+          <span>Vision Est. (tok / image)</span>
+          <input id="in-vision-tok" type="number" step="50" min="100" value="1200" />
+        </label>
+        <div class="pricing-actions">
+          <button type="submit" id="btn-save-pricing" class="btn primary">Save Rates</button>
+          <span id="pricing-status" class="status-note"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="banner-error" class="banner error hidden"></section>
+
+    <section class="kpi-grid" aria-label="Summary metrics">
+      <article class="card kpi">
+        <div class="kpi-label">Tokens Offloaded</div>
+        <div id="kpi-offloaded" class="kpi-value">—</div>
+        <div id="kpi-offloaded-sub" class="kpi-sub">Input context kept out of frontier</div>
+      </article>
+      <article class="card kpi accent">
+        <div class="kpi-label">Estimated Cost Saved</div>
+        <div id="kpi-saved" class="kpi-value">—</div>
+        <div id="kpi-saved-sub" class="kpi-sub">Using reference frontier rates</div>
+      </article>
+      <article class="card kpi">
+        <div class="kpi-label">Local Output Generated</div>
+        <div id="kpi-output" class="kpi-value">—</div>
+        <div id="kpi-output-sub" class="kpi-sub">Worker + Cross-Host Judge tokens</div>
+      </article>
+      <article class="card kpi">
+        <div class="kpi-label">Runs &amp; Quality Guardrails</div>
+        <div id="kpi-quality" class="kpi-value">—</div>
+        <div id="kpi-quality-sub" class="kpi-sub">Verified repairs &amp; FP caught</div>
+      </article>
+    </section>
+
+    <section class="card fleet-strip" aria-label="Live GPU fleet status">
+      <div class="section-head">
+        <h2>Live Fleet Residency</h2>
+        <span id="fleet-updated" class="muted-text">Checking hosts...</span>
+      </div>
+      <div id="fleet-cards" class="fleet-cards"></div>
+    </section>
+
+    <section class="charts-grid">
+      <article class="card chart-card wide">
+        <div class="section-head">
+          <h2>Tokens Offloaded &amp; Estimated Savings Over Time</h2>
+          <span id="chart-ts-meta" class="muted-text">—</span>
+        </div>
+        <div id="timeseries-chart" class="chart-host"></div>
+      </article>
+
+      <article class="card chart-card">
+        <div class="section-head">
+          <h2>GPU Host Share</h2>
+          <span class="muted-text">spark-0452 vs nimopc</span>
+        </div>
+        <div id="host-chart" class="chart-host"></div>
+      </article>
+
+      <article class="card chart-card">
+        <div class="section-head">
+          <h2>Tool &amp; Rigor Breakdown</h2>
+          <span id="rigor-pills" class="rigor-pills"></span>
+        </div>
+        <div id="tool-chart" class="chart-host"></div>
+      </article>
+    </section>
+
+    <section class="card table-card">
+      <div class="section-head table-head">
+        <div>
+          <h2>Recent Local GPU Runs</h2>
+          <span id="runs-count" class="muted-text">Showing latest runs</span>
+        </div>
+        <div class="table-filters">
+          <input id="filter-search" type="search" placeholder="Filter tool or model..." aria-label="Filter runs" />
+          <select id="filter-host" aria-label="Filter by host">
+            <option value="all">All Hosts</option>
+            <option value="spark">spark-0452</option>
+            <option value="nimopc">nimopc</option>
+            <option value="multi">Dual-GPU</option>
+          </select>
+          <select id="filter-status" aria-label="Filter by outcome">
+            <option value="all">All Outcomes</option>
+            <option value="ok">Succeeded</option>
+            <option value="err">Failed / Partial</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Tool</th>
+              <th>Rigor</th>
+              <th>Worker &rarr; Judge</th>
+              <th class="num">Offloaded</th>
+              <th class="num">Output</th>
+              <th class="num">Est. Saved</th>
+              <th class="num">Guardrails</th>
+              <th class="num">Latency</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="runs-tbody">
+            <tr><td colspan="10" class="empty-cell">Loading telemetry...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div id="tooltip" class="tooltip hidden" role="status"></div>
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>

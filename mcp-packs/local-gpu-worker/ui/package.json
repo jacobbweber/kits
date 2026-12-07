@@ -1,0 +1,13 @@
+{
+  "name": "local-gpu-worker-ui",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Self-contained Antigravity MCP App dashboard for local-gpu-worker fleet usage, token offload, and cost-savings tracking.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "esbuild": "^0.25.0"
+  }
+}
