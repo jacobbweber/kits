@@ -96,17 +96,15 @@ def install_vscode_plugin(
     resolved_python = python_cmd.strip() or sys.executable
     server_script = str((dest_scripts / "sdlc_portal_mcp_server.py").resolve())
 
-    # 6. Write Agent Plugins 1.0 `mcp.json` (used when registered via `chat.pluginLocations`)
+    # 6. Write User-plugin `mcp.json` (used when registered via `chat.pluginLocations`).
+    # IMPORTANT: Never put `${workspaceFolder}` or external `$schema` URLs inside a User-level plugin `mcp.json`—
+    # VS Code throws `Variable workspaceFolder can not be resolved` on User-scoped configs and blocks untrusted schema URLs.
+    # Instead, `sdlc_portal_mcp_server.py` dynamically queries VS Code's active workspace via standard MCP `roots/list`!
     agent_plugin_mcp = {
-        "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
         "mcpServers": {
             "sdlc-portal": {
                 "command": resolved_python,
                 "args": [server_script, "--mode", mode, "--state-dir", str(state_dir)],
-                "cwd": "${workspaceFolder}",
-                "env": {
-                    "SDLC_PORTAL_DEFAULT_PROJECT": "${workspaceFolder}",
-                },
             }
         },
     }
@@ -174,7 +172,7 @@ def main() -> int:
         workspace_dir=args.workspace,
     )
     posix_path = res["plugin_dir"].replace("\\", "/")
-    print(f"Installed sdlc-portal v1.2.0 (VS Code host) to: {res['plugin_dir']}")
+    print(f"Installed sdlc-portal v1.2.1 (VS Code host) to: {res['plugin_dir']}")
     if "workspace_mcp_json" in res:
         print(f"Wired workspace MCP config: {res['workspace_mcp_json']}")
         print(f"Wired workspace skill:      {res['workspace_skill']}")

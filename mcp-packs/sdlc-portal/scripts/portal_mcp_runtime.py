@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MODE_TIERS: dict[str, frozenset[str]] = {
@@ -32,6 +33,24 @@ def redact_secrets(text: str) -> str:
     for pat in _SECRET_PATTERNS:
         out = pat.sub("[REDACTED]", out)
     return out
+
+
+def file_uri_to_path_str(uri_or_path: str) -> str:
+    """Convert POSIX or Windows `file://` URIs (including `file:///c%3A/...`) into clean filesystem path strings."""
+    raw = (uri_or_path or "").strip()
+    if not raw:
+        return ""
+    if not raw.lower().startswith("file://"):
+        return raw
+    parsed = urlparse(raw)
+    decoded_path = unquote(parsed.path or "")
+    # Windows drive letter URI: `/c:/Users/...` or `/C:/Users/...`
+    win_drive = re.match(r"^/([A-Za-z]:/.*)$", decoded_path)
+    if win_drive:
+        return win_drive.group(1)
+    if parsed.netloc and parsed.netloc.lower() != "localhost":
+        return f"//{parsed.netloc}{decoded_path}"
+    return decoded_path
 
 
 class McpAuditLog:
@@ -99,6 +118,7 @@ class StdlibMcpServer:
         tools: list[ToolSpec],
         resources: list[ResourceSpec],
         audit: McpAuditLog,
+        on_roots_updated: Callable[[list[str]], None] | None = None,
     ) -> None:
         if mode not in MODE_TIERS:
             raise ValueError(f"Unsupported MCP mode `{mode}`. Expected one of {sorted(MODE_TIERS)}.")
@@ -109,9 +129,30 @@ class StdlibMcpServer:
         self.mode = mode
         self.guide_uri = guide_uri
         self.audit = audit
+        self.on_roots_updated = on_roots_updated
+        self._client_supports_roots = False
+        self._roots_req_seq = 0
+        self._outbound_queue: list[dict[str, Any]] = []
         allowed_tiers = MODE_TIERS[mode]
         self._tools: dict[str, ToolSpec] = {t.name: t for t in tools if t.tier in allowed_tiers}
         self._resources: dict[str, ResourceSpec] = {r.uri: r for r in resources}
+
+    def _queue_roots_list_request(self) -> None:
+        if not self._client_supports_roots or self.on_roots_updated is None:
+            return
+        self._roots_req_seq += 1
+        self._outbound_queue.append(
+            {
+                "jsonrpc": "2.0",
+                "id": f"sdlc-roots-{self._roots_req_seq}",
+                "method": "roots/list",
+            }
+        )
+
+    def drain_outbound_requests(self) -> list[dict[str, Any]]:
+        pending = list(self._outbound_queue)
+        self._outbound_queue.clear()
+        return pending
 
     def handle_jsonrpc(self, msg: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
@@ -120,6 +161,23 @@ class StdlibMcpServer:
                 "id": msg.get("id") if isinstance(msg, dict) else None,
                 "error": {"code": -32600, "message": "Invalid JSON-RPC 2.0 request."},
             }
+
+        # Handle client responses to server-initiated `roots/list` requests (no `method` field)
+        if "method" not in msg:
+            resp_id = str(msg.get("id") or "")
+            if resp_id.startswith("sdlc-roots-") and self.on_roots_updated is not None:
+                res_obj = msg.get("result")
+                if isinstance(res_obj, dict) and isinstance(res_obj.get("roots"), list):
+                    paths: list[str] = []
+                    for r_item in res_obj["roots"]:
+                        if isinstance(r_item, dict):
+                            p_str = file_uri_to_path_str(str(r_item.get("uri") or ""))
+                            if p_str:
+                                paths.append(p_str)
+                    if paths:
+                        self.on_roots_updated(paths)
+            return None
+
         method = str(msg.get("method") or "")
         has_id = "id" in msg and msg["id"] is not None
         req_id = msg.get("id")
@@ -127,6 +185,8 @@ class StdlibMcpServer:
         params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
 
         if not has_id or method.startswith("notifications/"):
+            if method in ("notifications/initialized", "notifications/roots/list_changed"):
+                self._queue_roots_list_request()
             return None
         try:
             result = self._dispatch_method(method, params)
@@ -140,6 +200,9 @@ class StdlibMcpServer:
 
     def _dispatch_method(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if method == "initialize":
+            caps = params.get("capabilities")
+            if isinstance(caps, dict) and isinstance(caps.get("roots"), dict):
+                self._client_supports_roots = True
             req_ver = str(params.get("protocolVersion") or "")
             neg_ver = req_ver if req_ver in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[0]
             return {
@@ -238,4 +301,7 @@ class StdlibMcpServer:
                 if resp is not None:
                     sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
                     sys.stdout.flush()
+            for outbound in self.drain_outbound_requests():
+                sys.stdout.write(json.dumps(outbound, ensure_ascii=False) + "\n")
+                sys.stdout.flush()
         return 0

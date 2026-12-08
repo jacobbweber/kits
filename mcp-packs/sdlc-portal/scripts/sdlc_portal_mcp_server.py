@@ -625,6 +625,13 @@ def build_sdlc_portal_mcp_server(
         ),
     ]
 
+    def _on_roots_updated(root_paths: list[str]) -> None:
+        for raw_p in root_paths:
+            cand = Path(raw_p).expanduser()
+            if cand.is_dir():
+                state_store.sync_workspace_root(cand.resolve())
+                break
+
     return StdlibMcpServer(
         name=SERVER_NAME,
         title="Guided SDLC Doc Portal",
@@ -635,6 +642,7 @@ def build_sdlc_portal_mcp_server(
         tools=tools,
         resources=resources,
         audit=audit,
+        on_roots_updated=_on_roots_updated,
     )
 
 

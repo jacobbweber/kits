@@ -27,6 +27,7 @@ ag_installer = _load_module("ag_install", PACK_ROOT / "hosts" / "antigravity" / 
 vs_installer = _load_module("vs_install", PACK_ROOT / "hosts" / "vscode" / "install.py")
 
 from portal_adapters import PortalStateStore, WorkspaceDocsAdapter, confine_path  # noqa: E402
+from portal_mcp_runtime import file_uri_to_path_str  # noqa: E402
 from portal_policy import (  # noqa: E402
     compute_stage_gate_audit,
     parse_markdown_sections,
@@ -348,12 +349,48 @@ class TestMcpServerAndInstaller(unittest.TestCase):
             self.assertTrue((vs_dest / "skills" / "sdlc-portal" / "SKILL.md").is_file())
 
             vs_mcp = json.loads((vs_dest / "mcp.json").read_text(encoding="utf-8"))
-            self.assertEqual(vs_mcp["mcpServers"]["sdlc-portal"]["cwd"], "${workspaceFolder}")
+            self.assertNotIn("$schema", vs_mcp)
+            self.assertNotIn("cwd", vs_mcp["mcpServers"]["sdlc-portal"])
+            self.assertNotIn("env", vs_mcp["mcpServers"]["sdlc-portal"])
 
             ws_mcp = json.loads(Path(vs_res["workspace_mcp_json"]).read_text(encoding="utf-8"))
             self.assertEqual(ws_mcp["servers"]["sdlc-portal"]["type"], "stdio")
             self.assertEqual(ws_mcp["servers"]["sdlc-portal"]["cwd"], "${workspaceFolder}")
             self.assertTrue(Path(vs_res["workspace_skill"]).is_file())
+
+            # 8. Verify Windows/POSIX `file://` URI decoding and MCP `roots/list` workspace auto-binding
+            self.assertEqual(
+                file_uri_to_path_str("file:///c%3A/Users/demo/vscodedemo"),
+                "c:/Users/demo/vscodedemo",
+            )
+            self.assertEqual(
+                file_uri_to_path_str("file:///home/user/project"),
+                "/home/user/project",
+            )
+
+            roots_proj = tmp_root / "vscode-roots-project"
+            roots_proj.mkdir()
+            srv.handle_jsonrpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 90,
+                    "method": "initialize",
+                    "params": {"capabilities": {"roots": {"listChanged": True}}},
+                }
+            )
+            srv.handle_jsonrpc({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            outbound = srv.drain_outbound_requests()
+            self.assertEqual(len(outbound), 1)
+            self.assertEqual(outbound[0]["method"], "roots/list")
+
+            srv.handle_jsonrpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": outbound[0]["id"],
+                    "result": {"roots": [{"uri": f"file://{roots_proj}", "name": "vscode-roots-project"}]},
+                }
+            )
+            self.assertEqual(store.load()["active_project_path"], str(roots_proj.resolve()))
 
 
 if __name__ == "__main__":
