@@ -46,7 +46,7 @@ def confine_path(project_root: Path, rel_path: str) -> Path:
 
 
 class PortalStateStore:
-    """Tracks `active_project_path` and `recent_projects` inside `${PLUGIN_DATA}/portal_state.json`."""
+    """Tracks `workspace_root`, `active_project_path`, and `recent_projects` inside `${PLUGIN_DATA}/portal_state.json`."""
 
     def __init__(self, state_dir: Path) -> None:
         self.state_dir = state_dir.expanduser().resolve()
@@ -54,32 +54,66 @@ class PortalStateStore:
 
     def load(self) -> dict[str, Any]:
         if not self.state_file.is_file():
-            return {"active_project_path": "", "recent_projects": []}
+            return {"workspace_root": "", "active_project_path": "", "recent_projects": []}
         try:
             data = json.loads(self.state_file.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 return {
+                    "workspace_root": str(data.get("workspace_root") or ""),
                     "active_project_path": str(data.get("active_project_path") or ""),
                     "recent_projects": [str(p) for p in (data.get("recent_projects") or []) if p],
                 }
         except (OSError, json.JSONDecodeError):
             pass
-        return {"active_project_path": "", "recent_projects": []}
+        return {"workspace_root": "", "active_project_path": "", "recent_projects": []}
+
+    def _save(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.state_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
+        tmp.replace(self.state_file)
+        return payload
+
+    def sync_workspace_root(self, workspace_path: Path) -> dict[str, Any]:
+        """Auto-bind to the active Antigravity window's workspace root (preserving child sub-projects inside a monorepo)."""
+        ws_resolved = workspace_path.expanduser().resolve()
+        ws_str = str(ws_resolved)
+        cur = self.load()
+        old_ws = cur.get("workspace_root") or ""
+        old_active = cur.get("active_project_path") or ""
+
+        keep_child_active = False
+        if old_ws == ws_str and old_active and old_active != ws_str:
+            try:
+                act_p = Path(old_active).resolve()
+                if act_p.is_dir() and ws_resolved in act_p.parents:
+                    keep_child_active = True
+            except OSError:
+                keep_child_active = False
+
+        new_active = old_active if keep_child_active else ws_str
+        recents = [p for p in cur["recent_projects"] if p != new_active]
+        recents.insert(0, new_active)
+        return self._save(
+            {
+                "workspace_root": ws_str,
+                "active_project_path": new_active,
+                "recent_projects": recents[:12],
+            }
+        )
 
     def remember_project(self, project_path: Path) -> dict[str, Any]:
         resolved = str(project_path.expanduser().resolve())
         cur = self.load()
         recents = [p for p in cur["recent_projects"] if p != resolved]
         recents.insert(0, resolved)
-        updated = {
-            "active_project_path": resolved,
-            "recent_projects": recents[:12],
-        }
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        tmp = self.state_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8", newline="\n")
-        tmp.replace(self.state_file)
-        return updated
+        return self._save(
+            {
+                "workspace_root": cur.get("workspace_root") or resolved,
+                "active_project_path": resolved,
+                "recent_projects": recents[:12],
+            }
+        )
 
     def resolve_project_path(self, requested_path: str = "") -> Path | None:
         if requested_path and requested_path.strip():
@@ -127,6 +161,106 @@ class WorkspaceDocsAdapter:
             or (project_root / "docs" / "architecture.md").is_file()
             or (project_root / "docs" / "features" / "00-backlog.md").is_file()
         )
+
+    def browse_directory(self, base_path: Path | None, workspace_root: Path | None = None) -> dict[str, Any]:
+        """List clickable folders and auto-detected child SDLC projects so users never have to type raw disk paths."""
+        skip_names = {
+            ".git",
+            ".gemini",
+            ".agents",
+            ".agent",
+            ".vscode",
+            ".idea",
+            "node_modules",
+            "__pycache__",
+            ".venv",
+            "venv",
+            "bin",
+            "obj",
+            "trash",
+            "04_archive",
+        }
+        target = (base_path or workspace_root or Path.home()).expanduser().resolve()
+        if not target.is_dir():
+            target = Path.home().resolve()
+
+        parent = str(target.parent) if target.parent != target else ""
+        subdirs: list[dict[str, Any]] = []
+        try:
+            entries = sorted(
+                [
+                    d
+                    for d in target.iterdir()
+                    if d.is_dir() and not d.name.startswith(".") and d.name.lower() not in skip_names
+                ],
+                key=lambda d: d.name.lower(),
+            )
+            for d in entries[:60]:
+                subdirs.append(
+                    {
+                        "name": d.name,
+                        "path": str(d),
+                        "initialized": self.is_initialized_project(d),
+                    }
+                )
+        except OSError:
+            pass
+
+        # Discover initialized SDLC projects or candidate repos up to 2 levels under workspace_root / target
+        scan_root = (workspace_root if (workspace_root and workspace_root.is_dir()) else target).resolve()
+        detected: list[dict[str, Any]] = []
+        seen_paths: set[str] = set()
+
+        def _consider(cand: Path, depth: int) -> None:
+            if depth > 3 or len(detected) >= 18:
+                return
+            try:
+                children = sorted(
+                    [
+                        c
+                        for c in cand.iterdir()
+                        if c.is_dir() and not c.name.startswith(".") and c.name.lower() not in skip_names
+                    ],
+                    key=lambda c: c.name.lower(),
+                )
+            except OSError:
+                return
+            for child in children:
+                c_str = str(child)
+                is_init = self.is_initialized_project(child)
+                has_repo_marker = (
+                    is_init
+                    or (child / ".git").exists()
+                    or (child / "docs").is_dir()
+                    or (depth == 2 and cand.name.lower() in ("sandbox", "development", "scratch", "projects"))
+                )
+                if has_repo_marker and c_str not in seen_paths:
+                    seen_paths.add(c_str)
+                    try:
+                        rel = str(child.relative_to(scan_root)).replace("\\", "/")
+                    except ValueError:
+                        rel = child.name
+                    detected.append(
+                        {
+                            "name": child.name,
+                            "rel_path": rel,
+                            "path": c_str,
+                            "initialized": is_init,
+                        }
+                    )
+                if not is_init and depth < 3:
+                    _consider(child, depth + 1)
+
+        _consider(scan_root, 1)
+        detected.sort(key=lambda x: (0 if x["initialized"] else 1, x["rel_path"].lower()))
+
+        return {
+            "current_path": str(target),
+            "parent_path": parent,
+            "workspace_root": str(scan_root),
+            "subdirs": subdirs,
+            "detected_projects": detected[:16],
+        }
 
     def discover_doc_specs(self, project_root: Path) -> list[dict[str, str]]:
         specs = [dict(item) for item in FOUNDATION_DOC_SPECS]

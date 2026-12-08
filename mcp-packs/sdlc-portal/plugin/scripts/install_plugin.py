@@ -89,7 +89,7 @@ def install_plugin(target_dir: Path, *, mode: str = "standard", python_cmd: str 
     (dest / "mcp_config.json").write_text(json.dumps(mcp_cfg, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     if os.name != "nt":
-        for script in dest_scripts.glob("*.py"):
+        for script in list(dest_scripts.glob("*.py")) + list(dest_scripts.glob("*.cmd")):
             st = script.stat().st_mode
             script.chmod(st | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
@@ -103,7 +103,7 @@ def main() -> int:
     ap.add_argument("--python", default="", help="Optional explicit Python 3.11+ interpreter path.")
     args = ap.parse_args()
     installed = install_plugin(args.target_dir, mode=args.mode, python_cmd=args.python)
-    print(f"Installed sdlc-portal v1.0.0 plugin to: {installed}")
+    print(f"Installed sdlc-portal v1.1.0 plugin to: {installed}")
     return 0
 
 

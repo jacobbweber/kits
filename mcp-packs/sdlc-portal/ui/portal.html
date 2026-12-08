@@ -881,7 +881,10 @@ const state = {
   initialized: false,
   projectPath: "",
   projectName: "",
+  workspaceRoot: "",
   recentProjects: [],
+  browser: { current_path: "", parent_path: "", workspace_root: "", subdirs: [], detected_projects: [] },
+  showFolderBrowser: false,
   schemas: {},
   docs: [],
   cards: [],
@@ -1635,7 +1638,14 @@ function applyServerPayload(sc, preserveLocalCursor = false) {
   state.initialized = Boolean(sc.initialized);
   state.projectPath = sc.project_path || "";
   state.projectName = sc.project_name || "";
+  state.workspaceRoot = sc.workspace_root || "";
   state.recentProjects = Array.isArray(sc.recent_projects) ? sc.recent_projects : [];
+  if (sc.browser) {
+    state.browser = sc.browser;
+  }
+  if (sc.show_picker) {
+    state.showFolderBrowser = true;
+  }
   if (sc.schemas && Object.keys(sc.schemas).length > 0) {
     state.schemas = sc.schemas;
   }
@@ -1750,35 +1760,86 @@ function assembleFullDocMarkdown(doc) {
 // ============================================================================
 // RENDERING
 // ============================================================================
+function renderVisualFolderBrowser(compact = false) {
+  const b = state.browser || {};
+  const cur = b.current_path || state.projectPath || state.workspaceRoot || "";
+  const subdirs = Array.isArray(b.subdirs) ? b.subdirs : [];
+  const curName = cur.split(/[\\/]/).filter(Boolean).pop() || cur;
+
+  return `
+    <div class="sp-well" style="padding:${compact ? "9px" : "12px"};background:var(--sp-card);display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+        <div class="sp-proj-label" style="word-break:break-all">
+          Browsing: <strong style="color:var(--sp-text)">${escapeHtml(cur || "(home)")}</strong>
+        </div>
+        <div style="display:flex;gap:5px">
+          ${
+            b.parent_path
+              ? `<button type="button" class="sp-btn is-small is-muted" data-action="browse-dir" data-path="${escapeHtml(b.parent_path)}">&uarr; Up</button>`
+              : ""
+          }
+          ${
+            cur && cur !== state.projectPath
+              ? `<button type="button" class="sp-btn is-small is-solid" data-action="switch-project" data-path="${escapeHtml(cur)}">Use "${escapeHtml(curName)}"</button>`
+              : ""
+          }
+        </div>
+      </div>
+      <div class="sp-scrollbar" style="display:flex;flex-wrap:wrap;gap:5px;max-height:${compact ? "140px" : "180px"};overflow-y:auto">
+        ${
+          subdirs.length === 0
+            ? `<span style="font-size:11px;color:var(--sp-muted)">No subdirectories inside this folder.</span>`
+            : subdirs
+                .map(
+                  (d) => `
+                  <button type="button" class="sp-btn is-small" data-action="${d.initialized ? "switch-project" : "browse-dir"}" data-path="${escapeHtml(d.path)}"
+                          title="${escapeHtml(d.path)}">
+                    <span style="opacity:0.7">&#128193;</span>
+                    <span>${escapeHtml(d.name)}</span>
+                    ${d.initialized ? `<span class="sp-dot is-spike" title="Has Guided SDLC Docs"></span>` : ""}
+                  </button>`
+                )
+                .join("")
+        }
+      </div>
+    </div>`;
+}
+
 function renderSetupSurface() {
-  const recentsHtml = state.recentProjects.length
+  const b = state.browser || {};
+  const detected = Array.isArray(b.detected_projects) ? b.detected_projects : [];
+  const targetPath = state.projectPath || state.workspaceRoot || b.current_path || "";
+  const targetName = state.projectName || targetPath.split(/[\\/]/).filter(Boolean).pop() || "this project";
+
+  const detectedHtml = detected.length
     ? `
-      <div style="display:flex;flex-direction:column;gap:6px;text-align:left">
-        <div class="sp-proj-label">Recent Projects</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">
-          ${state.recentProjects
+      <div style="display:flex;flex-direction:column;gap:7px;padding-top:10px;border-top:1px solid var(--sp-border)">
+        <div class="sp-proj-label">Projects Detected Inside Open Workspace</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:7px">
+          ${detected
             .map(
-              (p) =>
-                `<button type="button" class="sp-btn is-small" data-action="switch-project" data-path="${escapeHtml(p)}">${escapeHtml(p)}</button>`
+              (p) => `
+              <button type="button" class="sp-btn" style="justify-content:space-between;text-align:left;padding:8px 10px;background:var(--sp-card)"
+                      data-action="switch-project" data-path="${escapeHtml(p.path)}">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.rel_path || p.name)}</span>
+                ${
+                  p.initialized
+                    ? `<span class="sp-badge is-success">SDLC ✓</span>`
+                    : `<span style="font-size:10.5px;color:var(--sp-muted)">Select</span>`
+                }
+              </button>`
             )
             .join("")}
         </div>
       </div>`
     : "";
 
-  const heading = state.hasProject
-    ? `Initialize Guided SDLC Docs in ${state.projectName || "this folder"}`
-    : "Open or Initialize a Project Repository";
-
-  const sub = state.hasProject
-    ? `<code>${escapeHtml(state.projectPath)}</code> does not have governed Stage 1–4 docs yet. Initialize universal templates in one click (existing files are never overwritten).`
-    : "Enter any local project directory path to browse its Stage 1–4 SDLC docs or scaffold a fresh set of universal templates.";
-
   return `
     <div class="sp-main">
       <div class="sp-header">
         <div class="sp-header-left">
           <span style="font-weight:600">Guided SDLC Doc Portal</span>
+          ${targetName ? `<span class="sp-badge">${escapeHtml(targetName)}</span>` : ""}
         </div>
       </div>
       <div class="sp-body">
@@ -1787,24 +1848,33 @@ function renderSetupSurface() {
             ? `<div class="sp-well" style="border-color:var(--sp-danger);color:var(--sp-danger)">${escapeHtml(state.errorBanner)}</div>`
             : ""
         }
-        <div class="sp-well" style="max-width:620px;margin:12px auto;display:flex;flex-direction:column;gap:14px">
+        <div class="sp-well" style="max-width:660px;margin:8px auto;display:flex;flex-direction:column;gap:14px">
           <div>
-            <div style="font-size:14px;font-weight:600">${escapeHtml(heading)}</div>
-            <div style="font-size:12px;color:var(--sp-muted);margin-top:4px">${sub}</div>
+            <div style="font-size:14px;font-weight:600">Initialize Guided SDLC Docs in ${escapeHtml(targetName)}</div>
+            <div style="font-size:12px;color:var(--sp-muted);margin-top:4px">
+              Bound to active folder <code class="sp-code-inline">${escapeHtml(targetPath || "(none)")}</code>.
+              Initialize Stage 1–4 Markdown templates here in one click (existing files are never overwritten), or pick a child project below.
+            </div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            <label class="sp-proj-label" for="sp-setup-path">Project Root Directory</label>
-            <input id="sp-setup-path" class="sp-input" type="text" value="${escapeHtml(state.projectPath)}"
-                   placeholder="/path/to/your/project" />
-            <label class="sp-proj-label" for="sp-setup-slug">First Feature Slice Slug (if initializing)</label>
-            <input id="sp-setup-slug" class="sp-input" type="text" value="first-feature"
-                   placeholder="e.g., vault-approle-health" />
+
+          <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+            <div style="flex:1;min-width:180px">
+              <label class="sp-proj-label" for="sp-setup-slug">First Feature Slice Slug</label>
+              <input id="sp-setup-slug" class="sp-input" style="margin-top:4px" type="text" value="first-feature"
+                     placeholder="e.g., vault-approle-health" />
+            </div>
+            <button type="button" class="sp-btn is-solid" style="padding:7px 14px"
+                    data-action="init-project" data-path="${escapeHtml(targetPath)}">
+              Initialize Guided SDLC Docs
+            </button>
+            <button type="button" class="sp-btn is-muted" style="padding:7px 11px"
+                    data-action="toggle-folder-browser">
+              ${state.showFolderBrowser ? "Hide Folders ▴" : "Browse Folders ▾"}
+            </button>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px">
-            <button type="button" class="sp-btn is-solid" data-action="init-project">Initialize Guided SDLC Docs</button>
-            <button type="button" class="sp-btn" data-action="open-typed-project">Open Existing Docs</button>
-          </div>
-          ${recentsHtml}
+
+          ${state.showFolderBrowser ? renderVisualFolderBrowser(false) : ""}
+          ${detectedHtml}
         </div>
       </div>
     </div>`;
@@ -2179,28 +2249,46 @@ function render() {
             </div>
           </div>
 
-          <!-- Project Switcher inside Map Drawer -->
+          <!-- Project Switcher inside Map Drawer (Zero raw path typing!) -->
           <div class="sp-proj-box">
-            <div class="sp-proj-label" title="${escapeHtml(state.projectPath)}">
-              Repo: <strong style="color:var(--sp-text)">${escapeHtml(state.projectName || state.projectPath)}</strong>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+              <div class="sp-proj-label" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(state.projectPath)}">
+                Project: <strong style="color:var(--sp-text)">${escapeHtml(state.projectName || state.projectPath)}</strong>
+              </div>
+              <button type="button" class="sp-btn is-small is-muted" data-action="toggle-folder-browser">
+                ${state.showFolderBrowser ? "Close ▴" : "Switch ▾"}
+              </button>
             </div>
             ${
-              state.recentProjects.length > 1
-                ? `<select id="sp-recent-select" class="sp-select" style="padding:4px 7px;font-size:11px">
-                    ${state.recentProjects
-                      .map(
-                        (p) =>
-                          `<option value="${escapeHtml(p)}"${p === state.projectPath ? " selected" : ""}>${escapeHtml(p)}</option>`
-                      )
-                      .join("")}
-                   </select>`
+              state.workspaceRoot && state.workspaceRoot !== state.projectPath
+                ? `<button type="button" class="sp-link-btn" style="text-align:left" data-action="switch-project" data-path="${escapeHtml(state.workspaceRoot)}">
+                     &larr; Back to workspace root (${escapeHtml(state.workspaceRoot.split(/[\\/]/).filter(Boolean).pop() || "root")})
+                   </button>`
                 : ""
             }
-            <div style="display:flex;gap:4px">
-              <input id="sp-switch-path-input" class="sp-input" style="padding:4px 7px;font-size:11px" type="text"
-                     placeholder="Switch or init repo path..." />
-              <button type="button" class="sp-btn is-small" data-action="go-project-input">Go</button>
-            </div>
+            ${
+              state.showFolderBrowser
+                ? `
+                  ${
+                    (state.browser?.detected_projects || []).length > 0
+                      ? `<div style="display:flex;flex-wrap:wrap;gap:4px">
+                          ${(state.browser.detected_projects || [])
+                            .slice(0, 8)
+                            .map(
+                              (p) => `
+                              <button type="button" class="sp-btn is-small${p.path === state.projectPath ? " is-solid" : ""}"
+                                      data-action="switch-project" data-path="${escapeHtml(p.path)}">
+                                <span>${escapeHtml(p.name)}</span>
+                                ${p.initialized ? `<span class="sp-dot is-spike"></span>` : ""}
+                              </button>`
+                            )
+                            .join("")}
+                         </div>`
+                      : ""
+                  }
+                  ${renderVisualFolderBrowser(true)}`
+                : ""
+            }
           </div>
 
           <div class="sp-tree-scroll">${treeHtml}</div>
@@ -2725,10 +2813,10 @@ function wireDelegatedEvents() {
     }
 
     if (action === "init-project") {
-      const pInp = document.getElementById("sp-setup-path");
       const sInp = document.getElementById("sp-setup-slug");
-      const pVal = pInp ? pInp.value.trim() : state.projectPath;
+      const pVal = target.getAttribute("data-path") || state.projectPath || state.workspaceRoot;
       const sVal = sInp ? sInp.value.trim() : "first-feature";
+      state.showFolderBrowser = false;
       await invokeUiAction({
         action: "scaffold_project",
         project_path: pVal,
@@ -2737,27 +2825,33 @@ function wireDelegatedEvents() {
       return;
     }
 
-    if (action === "open-typed-project") {
-      const pInp = document.getElementById("sp-setup-path");
-      const pVal = pInp ? pInp.value.trim() : "";
-      await invokeUiAction({ action: "load_project", project_path: pVal });
+    if (action === "toggle-folder-browser") {
+      state.showFolderBrowser = !state.showFolderBrowser;
+      render();
+      return;
+    }
+
+    if (action === "browse-dir") {
+      const bPath = target.getAttribute("data-path") || "";
+      await invokeUiAction(
+        {
+          action: "browse_dir",
+          project_path: state.projectPath,
+          browse_path: bPath,
+          doc_path: doc ? doc.path : "",
+          section_heading: secTpl ? secTpl.heading : "",
+        },
+        { preserveCursor: true }
+      );
       return;
     }
 
     if (action === "switch-project") {
-      const pVal = target.getAttribute("data-path") || "";
-      await invokeUiAction({ action: "load_project", project_path: pVal });
-      return;
-    }
-
-    if (action === "go-project-input") {
       await flushPendingEdit();
-      const inp = document.getElementById("sp-switch-path-input");
-      const pVal = inp ? inp.value.trim() : "";
-      if (pVal) {
-        if (!state.mapPinned) state.mapOpen = false;
-        await invokeUiAction({ action: "load_project", project_path: pVal });
-      }
+      const pVal = target.getAttribute("data-path") || "";
+      state.showFolderBrowser = false;
+      if (!state.mapPinned) state.mapOpen = false;
+      await invokeUiAction({ action: "load_project", project_path: pVal });
       return;
     }
 

@@ -99,10 +99,15 @@ def build_sdlc_portal_mcp_server(
         focus_section: str = "",
         expand_card_id: str = "",
         show_stage_gate: bool = False,
+        browse_dir: Path | None = None,
+        show_picker: bool = False,
         toast: str = "",
     ) -> dict[str, Any]:
         st = state_store.load()
+        ws_root = Path(st["workspace_root"]).resolve() if st.get("workspace_root") else None
         schemas_dict = serialize_schemas()
+        browser_info = docs_adapter.browse_directory(browse_dir or project_root or ws_root, workspace_root=ws_root)
+
         if project_root is None:
             return {
                 "ok": True,
@@ -110,16 +115,21 @@ def build_sdlc_portal_mcp_server(
                 "initialized": False,
                 "project_path": "",
                 "project_name": "",
+                "workspace_root": st.get("workspace_root") or "",
                 "recent_projects": st["recent_projects"],
+                "browser": browser_info,
+                "show_picker": True,
                 "schemas": schemas_dict,
                 "docs": [],
                 "cards": [],
                 "audit": {"all_passed": False, "blocker_count": 0, "checks": []},
-                "_content_text": "Opened Guided SDLC Doc Portal (no active project selected yet; choose or initialize a project folder in the UI).",
+                "_content_text": "Opened Guided SDLC Doc Portal (select or initialize a project folder in the Side Pane).",
             }
 
         snap = docs_adapter.inspect_project(project_root)
         st = state_store.remember_project(project_root) if snap["dir_exists"] else state_store.load()
+        if browse_dir is None:
+            browser_info = docs_adapter.browse_directory(project_root, workspace_root=ws_root)
         audit_res = (
             compute_stage_gate_audit(snap["docs"], snap["cards"])
             if snap["initialized"]
@@ -142,8 +152,8 @@ def build_sdlc_portal_mcp_server(
 
         if not snap["initialized"]:
             summary_txt = (
-                f"Opened SDLC Doc Portal for `{snap['project_path']}` (governed SDLC docs not initialized yet). "
-                "Click 'Initialize Guided SDLC Docs' in the Portal or call `sdlc_scaffold_project`."
+                f"Opened SDLC Doc Portal bound to `{snap['project_path']}` (governed SDLC docs not initialized yet). "
+                "Click 'Initialize Guided SDLC Docs' in the Side Pane or select a subfolder."
             )
         else:
             cur_doc = snap["docs"][focus_doc_idx]
@@ -161,7 +171,10 @@ def build_sdlc_portal_mcp_server(
             "initialized": snap["initialized"],
             "project_path": snap["project_path"],
             "project_name": snap["project_name"],
+            "workspace_root": st.get("workspace_root") or snap["project_path"],
             "recent_projects": st["recent_projects"],
+            "browser": browser_info,
+            "show_picker": show_picker,
             "schemas": schemas_dict,
             "docs": snap["docs"],
             "cards": snap["cards"],
@@ -260,6 +273,17 @@ def build_sdlc_portal_mcp_server(
                 p_root,
                 focus_doc_path=str(args.get("doc_path") or ""),
                 focus_section=str(args.get("section_heading") or ""),
+            )
+
+        if action == "browse_dir":
+            b_raw = str(args.get("browse_path") or "").strip()
+            b_dir = Path(b_raw).expanduser().resolve() if b_raw else p_root
+            return _assemble_ui_payload(
+                p_root,
+                focus_doc_path=str(args.get("doc_path") or ""),
+                focus_section=str(args.get("section_heading") or ""),
+                browse_dir=b_dir,
+                show_picker=True,
             )
 
         if action == "scaffold_project":
@@ -407,7 +431,6 @@ def build_sdlc_portal_mcp_server(
         "com.google.antigravity/ui": {
             "entrypoints": [
                 {"type": "aux_pane", "title": "SDLC Doc Portal"},
-                {"type": "global", "title": "SDLC Doc Portal"},
             ]
         },
     }
@@ -546,6 +569,7 @@ def build_sdlc_portal_mcp_server(
                         "type": "string",
                         "enum": [
                             "load_project",
+                            "browse_dir",
                             "scaffold_project",
                             "save_section",
                             "adopt_option",
@@ -557,6 +581,7 @@ def build_sdlc_portal_mcp_server(
                         ],
                     },
                     "project_path": {"type": "string"},
+                    "browse_path": {"type": "string"},
                     "project_name": {"type": "string"},
                     "first_feature_slug": {"type": "string"},
                     "doc_path": {"type": "string"},

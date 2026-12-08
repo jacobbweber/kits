@@ -16,7 +16,7 @@ for p in (SCRIPTS_DIR, PLUGIN_SCRIPTS_DIR):
         sys.path.insert(0, str(p))
 
 from install_plugin import install_plugin  # noqa: E402
-from portal_adapters import WorkspaceDocsAdapter, confine_path  # noqa: E402
+from portal_adapters import PortalStateStore, WorkspaceDocsAdapter, confine_path  # noqa: E402
 from portal_policy import (  # noqa: E402
     compute_stage_gate_audit,
     parse_markdown_sections,
@@ -24,6 +24,7 @@ from portal_policy import (  # noqa: E402
     validate_and_normalize_card,
 )
 from sdlc_portal_mcp_server import APP_URI, build_sdlc_portal_mcp_server  # noqa: E402
+from sync_workspace import extract_workspace_from_payload  # noqa: E402
 
 
 class TestPortalPolicy(unittest.TestCase):
@@ -155,6 +156,9 @@ class TestMcpServerAndInstaller(unittest.TestCase):
                 tools_by_name["open_sdlc_portal"]["_meta"]["ui"]["resourceUri"],
                 APP_URI,
             )
+            # Side-Pane ONLY (`aux_pane`), zero global sidebar clutter
+            entrypoints = tools_by_name["open_sdlc_portal"]["_meta"]["com.google.antigravity/ui"]["entrypoints"]
+            self.assertEqual(entrypoints, [{"type": "aux_pane", "title": "SDLC Doc Portal"}])
             self.assertEqual(
                 tools_by_name["sdlc_ui_action"]["_meta"]["ui"]["visibility"],
                 ["app"],
@@ -268,12 +272,56 @@ class TestMcpServerAndInstaller(unittest.TestCase):
             self.assertIn("- Existing fact A.", arch_disk)
             self.assertIn("- Appended spike fact B.", arch_disk)
 
-            # 4. Verify plugin installer copies bundle cleanly
+            # 4. Verify workspace sync hook logic (new window switches; monorepo child subproject preserved)
+            store = PortalStateStore(state_dir)
+            monorepo = tmp_root / "monorepo"
+            child_proj = monorepo / "sandbox" / "child-app"
+            other_window = tmp_root / "standalone-repo"
+            child_proj.mkdir(parents=True)
+            other_window.mkdir(parents=True)
+
+            self.assertEqual(
+                extract_workspace_from_payload({"workspacePaths": [f"file://{monorepo}"]}),
+                str(monorepo),
+            )
+            store.sync_workspace_root(monorepo)
+            self.assertEqual(store.load()["active_project_path"], str(monorepo.resolve()))
+
+            # User clicks into child_proj inside monorepo; next turn in monorepo preserves child_proj!
+            store.remember_project(child_proj)
+            store.sync_workspace_root(monorepo)
+            self.assertEqual(store.load()["active_project_path"], str(child_proj.resolve()))
+
+            # User opens a separate Antigravity window on standalone-repo -> switches immediately!
+            store.sync_workspace_root(other_window)
+            self.assertEqual(store.load()["active_project_path"], str(other_window.resolve()))
+
+            # 5. Verify visual directory browser action
+            browse_res = srv.handle_jsonrpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 8,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "sdlc_ui_action",
+                        "arguments": {"action": "browse_dir", "browse_path": str(monorepo)},
+                    },
+                }
+            )
+            self.assertFalse(browse_res["result"]["isError"])
+            b_info = browse_res["result"]["structuredContent"]["browser"]
+            self.assertEqual(b_info["current_path"], str(monorepo.resolve()))
+            self.assertTrue(any(d["name"] == "sandbox" for d in b_info["subdirs"]))
+
+            # 6. Verify plugin installer copies bundle + hooks cleanly
             install_dest = tmp_root / "installed-plugin"
             install_plugin(install_dest)
             self.assertTrue((install_dest / "plugin.json").is_file())
+            self.assertTrue((install_dest / "hooks.json").is_file())
             self.assertTrue((install_dest / "mcp_config.json").is_file())
             self.assertTrue((install_dest / "ui" / "portal.html").is_file())
+            self.assertTrue((install_dest / "scripts" / "run-workspace-sync.cmd").is_file())
+            self.assertTrue((install_dest / "scripts" / "sync_workspace.py").is_file())
             self.assertTrue((install_dest / "skills" / "sdlc-portal" / "SKILL.md").is_file())
 
 

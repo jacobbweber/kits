@@ -1,0 +1,18 @@
+{
+  "sdlc-portal-workspace-sync": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "\"./scripts/run-workspace-sync.cmd\"",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "\"./scripts/run-workspace-sync.cmd\"",
+        "timeout": 5
+      }
+    ]
+  }
+}
