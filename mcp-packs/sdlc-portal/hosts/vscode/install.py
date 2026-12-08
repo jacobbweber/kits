@@ -183,6 +183,7 @@ def main() -> int:
         print(
             json.dumps(
                 {
+                    "chat.mcp.apps.enabled": True,
                     "chat.plugins.enabled": True,
                     "chat.pluginLocations": {posix_path: True},
                 },

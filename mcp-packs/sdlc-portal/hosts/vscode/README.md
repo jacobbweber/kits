@@ -16,9 +16,10 @@ Runs the shared **Guided SDLC Doc Portal** MCP App (`@modelcontextprotocol/ext-a
    ```
    This copies the shared core + VS Code manifests (`plugin.json`, `mcp.json`, `skills/sdlc-portal/SKILL.md`, `scripts/`, `templates/`, `ui/portal.html`) into `~/.copilot/plugins/sdlc-portal`.
 
-2. Enable local Agent Plugins in your VS Code User `settings.json` (`Ctrl+Shift+P` -> **Preferences: Open User Settings (JSON)**):
+2. Enable local Agent Plugins and MCP Apps UI rendering in your VS Code User `settings.json` (`Ctrl+Shift+P` -> **Preferences: Open User Settings (JSON)**):
    ```json
    {
+     "chat.mcp.apps.enabled": true,
      "chat.plugins.enabled": true,
      "chat.pluginLocations": {
        "C:/Users/<you>/.copilot/plugins/sdlc-portal": true
@@ -26,6 +27,10 @@ Runs the shared **Guided SDLC Doc Portal** MCP App (`@modelcontextprotocol/ext-a
    }
    ```
    *(The installer prints the exact copy-pasteable JSON snippet with your OS path resolved.)*
+
+3. **How to Open the UI in VS Code:**
+   Unlike Antigravity (which adds a `+ -> SDLC Doc Portal` button to the Side Pane), VS Code renders MCP Apps **inline inside a Chat reply** whenever the agent calls `open_sdlc_portal`. In a chat thread, send:
+   > `Open the SDLC Doc Portal for this project` *(or `Call #open_sdlc_portal`)*
 
 ---
 
