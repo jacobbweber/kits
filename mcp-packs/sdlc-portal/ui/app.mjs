@@ -21,6 +21,7 @@ const state = {
   projectPath: "",
   projectName: "",
   workspaceRoot: "",
+  portalTheme: "dark-slate",
   recentProjects: [],
   browser: { current_path: "", parent_path: "", workspace_root: "", subdirs: [], detected_projects: [] },
   showFolderBrowser: false,
@@ -52,6 +53,30 @@ export function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function applyPortalTheme(themeId) {
+  const valid = ["dark-slate", "warm-paper", "paper-on-dark"];
+  const chosen = valid.includes(themeId) ? themeId : "dark-slate";
+  state.portalTheme = chosen;
+  document.documentElement.setAttribute("data-portal-theme", chosen);
+}
+
+function renderThemeSelectHtml() {
+  const opts = [
+    { id: "dark-slate", label: "Dark Slate" },
+    { id: "paper-on-dark", label: "Paper on Dark" },
+    { id: "warm-paper", label: "Warm Paper" },
+  ];
+  return `
+    <select class="sp-theme-pill" data-role="theme-picker" title="Switch Portal Theme" aria-label="Portal Theme">
+      ${opts
+        .map(
+          (o) =>
+            `<option value="${o.id}"${state.portalTheme === o.id ? " selected" : ""}>${o.label}</option>`
+        )
+        .join("")}
+    </select>`;
 }
 
 function syncHostContext(ctx) {
@@ -775,6 +800,9 @@ function applyServerPayload(sc, preserveLocalCursor = false) {
     return;
   }
   state.errorBanner = "";
+  if (sc.theme) {
+    applyPortalTheme(sc.theme);
+  }
   state.hasProject = Boolean(sc.has_project);
   state.initialized = Boolean(sc.initialized);
   state.projectPath = sc.project_path || "";
@@ -981,6 +1009,9 @@ function renderSetupSurface() {
         <div class="sp-header-left">
           <span style="font-weight:600">Guided SDLC Doc Portal</span>
           ${targetName ? `<span class="sp-badge">${escapeHtml(targetName)}</span>` : ""}
+        </div>
+        <div class="sp-header-right">
+          ${renderThemeSelectHtml()}
         </div>
       </div>
       <div class="sp-body">
@@ -1466,6 +1497,8 @@ function render() {
             </div>
 
             <div class="sp-header-right">
+              ${renderThemeSelectHtml()}
+
               <button type="button" class="sp-btn" data-action="toggle-inbox">
                 <span class="sp-dot ${topDotCls}"></span>
                 <span>${state.cards.length} ${state.cards.length === 1 ? "card" : "cards"}</span>
@@ -1638,6 +1671,32 @@ function render() {
 function wireDelegatedEvents() {
   const root = document.getElementById("app");
   if (!root) return;
+
+  root.addEventListener("change", async (ev) => {
+    const picker = ev.target.closest('[data-role="theme-picker"]');
+    if (!picker) return;
+    const chosen = picker.value;
+    applyPortalTheme(chosen);
+    if (state.connected) {
+      const doc = state.docs[state.docIdx];
+      const schema = doc ? state.schemas[doc.schema] || [] : [];
+      const secTpl = schema[state.secIdx];
+      try {
+        await app.callServerTool({
+          name: "sdlc_ui_action",
+          arguments: {
+            action: "set_theme",
+            project_path: state.projectPath,
+            doc_path: doc ? doc.path : "",
+            section_heading: secTpl ? secTpl.heading : "",
+            theme: chosen,
+          },
+        });
+      } catch {
+        // Ignore transient bridge errors; local theme remains applied
+      }
+    }
+  });
 
   root.addEventListener("click", async (ev) => {
     const target = ev.target.closest("[data-action]");
@@ -2086,6 +2145,7 @@ app.onhostcontextchanged = (ctx) => {
 };
 
 async function boot() {
+  applyPortalTheme(state.portalTheme);
   wireDelegatedEvents();
   render();
   try {

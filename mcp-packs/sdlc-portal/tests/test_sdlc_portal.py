@@ -392,6 +392,27 @@ class TestMcpServerAndInstaller(unittest.TestCase):
             )
             self.assertEqual(store.load()["active_project_path"], str(roots_proj.resolve()))
 
+            # 9. Verify theme persistence across `sdlc_ui_action(action="set_theme")`
+            self.assertEqual(store.load()["theme"], "dark-slate")
+            theme_res = srv.handle_jsonrpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 91,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "sdlc_ui_action",
+                        "arguments": {
+                            "action": "set_theme",
+                            "project_path": str(proj_dir),
+                            "theme": "paper-on-dark",
+                        },
+                    },
+                }
+            )
+            self.assertFalse(theme_res["result"]["isError"])
+            self.assertEqual(theme_res["result"]["structuredContent"]["theme"], "paper-on-dark")
+            self.assertEqual(store.load()["theme"], "paper-on-dark")
+
 
 if __name__ == "__main__":
     unittest.main()

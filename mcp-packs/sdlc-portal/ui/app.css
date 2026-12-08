@@ -3,6 +3,7 @@
   --sp-card: var(--color-background-secondary, #ffffff);
   --sp-well: var(--color-background-tertiary, #f0f3f6);
   --sp-text: var(--color-text-primary, #1f2328);
+  --sp-solid-fg: #ffffff;
   --sp-muted: var(--color-text-secondary, #59636e);
   --sp-subtle: var(--color-text-tertiary, #818b98);
   --sp-border: var(--color-border-primary, #d1d9e0);
@@ -12,25 +13,116 @@
   --sp-warning: var(--color-text-warning, #9a6700);
   --sp-danger: var(--color-text-danger, #cf222e);
   --sp-code: var(--color-text-info, #0550ae);
+  --sp-grain: none;
   --sp-font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   --sp-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
-html[data-theme="dark"],
-html.dark {
-  --sp-bg: var(--color-background-primary, #090b0e);
-  --sp-card: var(--color-background-secondary, #14171c);
-  --sp-well: var(--color-background-tertiary, #1b1f27);
-  --sp-text: var(--color-text-primary, #e6edf3);
-  --sp-muted: var(--color-text-secondary, #9198a1);
-  --sp-subtle: var(--color-text-tertiary, #6e7681);
-  --sp-border: var(--color-border-primary, #2b313a);
-  --sp-border-subtle: var(--color-border-secondary, #222730);
-  --sp-primary: var(--color-text-info, #58a6ff);
-  --sp-success: var(--color-text-success, #3fb950);
-  --sp-warning: var(--color-text-warning, #d29922);
-  --sp-danger: var(--color-text-danger, #f85149);
-  --sp-code: var(--color-text-info, #79c0ff);
+html[data-theme="dark"]:not([data-portal-theme]),
+html.dark:not([data-portal-theme]),
+html[data-portal-theme="dark-slate"] {
+  --sp-bg: #090b0e;
+  --sp-card: #14171c;
+  --sp-well: #1b1f27;
+  --sp-text: #e6edf3;
+  --sp-solid-fg: #090b0e;
+  --sp-muted: #9198a1;
+  --sp-subtle: #6e7681;
+  --sp-border: #2b313a;
+  --sp-border-subtle: #222730;
+  --sp-primary: #58a6ff;
+  --sp-success: #3fb950;
+  --sp-warning: #d29922;
+  --sp-danger: #f85149;
+  --sp-code: #79c0ff;
+  --sp-grain: none;
+}
+
+/* Warm Grainy Paper Themes (Unlined, warm yellowish-parchment tones, soft tonal depth instead of dividers) */
+html[data-portal-theme="warm-paper"],
+html[data-portal-theme="paper-on-dark"] {
+  --sp-card: #ece0c4;
+  --sp-well: #e2d3b1;
+  --sp-text: #2a2015;
+  --sp-solid-fg: #f5ebd4;
+  --sp-muted: #66533c;
+  --sp-subtle: #877257;
+  --sp-border: rgba(88, 64, 32, 0.13);
+  --sp-border-subtle: rgba(88, 64, 32, 0.06);
+  --sp-primary: #265678;
+  --sp-success: #35632e;
+  --sp-warning: #9a570c;
+  --sp-danger: #9c2e24;
+  --sp-code: #783914;
+  --sp-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.068'/%3E%3C/svg%3E");
+}
+
+html[data-portal-theme="warm-paper"] {
+  --sp-bg: #d9caa9;
+}
+
+html[data-portal-theme="paper-on-dark"] {
+  --sp-bg: #090b0e;
+}
+
+/* Apply tactile matte paper grain & remove structural rule lines/dividers in Paper modes */
+html[data-portal-theme="warm-paper"] body {
+  background-image: var(--sp-grain);
+}
+
+html[data-portal-theme="warm-paper"] .sp-main,
+html[data-portal-theme="warm-paper"] .sp-drawer,
+html[data-portal-theme="warm-paper"] .sp-well,
+html[data-portal-theme="warm-paper"] .sp-popover,
+html[data-portal-theme="warm-paper"] .sp-opt-card,
+html[data-portal-theme="warm-paper"] .sp-diagram-fig,
+html[data-portal-theme="warm-paper"] .sp-table-wrap,
+html[data-portal-theme="paper-on-dark"] .sp-main,
+html[data-portal-theme="paper-on-dark"] .sp-drawer,
+html[data-portal-theme="paper-on-dark"] .sp-well,
+html[data-portal-theme="paper-on-dark"] .sp-popover,
+html[data-portal-theme="paper-on-dark"] .sp-opt-card,
+html[data-portal-theme="paper-on-dark"] .sp-diagram-fig,
+html[data-portal-theme="paper-on-dark"] .sp-table-wrap {
+  background-image: var(--sp-grain);
+}
+
+html[data-portal-theme="warm-paper"] .sp-main,
+html[data-portal-theme="warm-paper"] .sp-drawer,
+html[data-portal-theme="paper-on-dark"] .sp-main,
+html[data-portal-theme="paper-on-dark"] .sp-drawer {
+  border-color: transparent;
+  box-shadow: 0 10px 30px rgba(32, 22, 10, 0.18);
+}
+
+html[data-portal-theme="warm-paper"] .sp-header,
+html[data-portal-theme="warm-paper"] .sp-footer,
+html[data-portal-theme="warm-paper"] .sp-tabs-wrap,
+html[data-portal-theme="warm-paper"] .sp-drawer-head,
+html[data-portal-theme="warm-paper"] .sp-drawer-foot,
+html[data-portal-theme="warm-paper"] .sp-pop-head,
+html[data-portal-theme="warm-paper"] .sp-pop-section,
+html[data-portal-theme="warm-paper"] .sp-md h1,
+html[data-portal-theme="warm-paper"] .sp-md h2,
+html[data-portal-theme="warm-paper"] .sp-table th,
+html[data-portal-theme="warm-paper"] .sp-table td,
+html[data-portal-theme="paper-on-dark"] .sp-header,
+html[data-portal-theme="paper-on-dark"] .sp-footer,
+html[data-portal-theme="paper-on-dark"] .sp-tabs-wrap,
+html[data-portal-theme="paper-on-dark"] .sp-drawer-head,
+html[data-portal-theme="paper-on-dark"] .sp-drawer-foot,
+html[data-portal-theme="paper-on-dark"] .sp-pop-head,
+html[data-portal-theme="paper-on-dark"] .sp-pop-section,
+html[data-portal-theme="paper-on-dark"] .sp-md h1,
+html[data-portal-theme="paper-on-dark"] .sp-md h2,
+html[data-portal-theme="paper-on-dark"] .sp-table th,
+html[data-portal-theme="paper-on-dark"] .sp-table td {
+  border-color: transparent;
+}
+
+html[data-portal-theme="warm-paper"] .sp-table tr:nth-child(even) td,
+html[data-portal-theme="paper-on-dark"] .sp-table tr:nth-child(even) td {
+  background-color: rgba(92, 68, 36, 0.04);
 }
 
 *, *::before, *::after {
@@ -333,9 +425,39 @@ html.is-inline-host .sp-textarea {
 
 .sp-btn.is-solid {
   background: var(--sp-text);
-  color: var(--sp-bg);
+  color: var(--sp-solid-fg);
   border-color: var(--sp-text);
   font-weight: 600;
+}
+
+.sp-theme-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--sp-well);
+  border: 1px solid var(--sp-border);
+  color: var(--sp-muted);
+  border-radius: 999px;
+  padding: 5px 24px 5px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  transition: border-color 0.12s, color 0.12s;
+}
+
+.sp-theme-pill:hover,
+.sp-theme-pill:focus {
+  color: var(--sp-text);
+  border-color: var(--sp-text);
+  outline: none;
+}
+
+.sp-theme-pill option {
+  background-color: var(--sp-card);
+  color: var(--sp-text);
 }
 
 .sp-btn.is-muted {

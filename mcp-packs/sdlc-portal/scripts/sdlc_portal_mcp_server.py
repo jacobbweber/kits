@@ -116,6 +116,7 @@ def build_sdlc_portal_mcp_server(
                 "project_path": "",
                 "project_name": "",
                 "workspace_root": st.get("workspace_root") or "",
+                "theme": st.get("theme") or "dark-slate",
                 "recent_projects": st["recent_projects"],
                 "browser": browser_info,
                 "show_picker": True,
@@ -172,6 +173,7 @@ def build_sdlc_portal_mcp_server(
             "project_path": snap["project_path"],
             "project_name": snap["project_name"],
             "workspace_root": st.get("workspace_root") or snap["project_path"],
+            "theme": st.get("theme") or "dark-slate",
             "recent_projects": st["recent_projects"],
             "browser": browser_info,
             "show_picker": show_picker,
@@ -267,6 +269,14 @@ def build_sdlc_portal_mcp_server(
         action = str(args.get("action") or "load_project").strip().lower()
         req_proj = str(args.get("project_path") or "").strip()
         p_root = state_store.resolve_project_path(req_proj)
+
+        if action == "set_theme":
+            state_store.set_theme(str(args.get("theme") or "dark-slate"))
+            return _assemble_ui_payload(
+                p_root,
+                focus_doc_path=str(args.get("doc_path") or ""),
+                focus_section=str(args.get("section_heading") or ""),
+            )
 
         if action == "load_project":
             return _assemble_ui_payload(
@@ -570,6 +580,7 @@ def build_sdlc_portal_mcp_server(
                         "enum": [
                             "load_project",
                             "browse_dir",
+                            "set_theme",
                             "scaffold_project",
                             "save_section",
                             "adopt_option",
@@ -582,6 +593,7 @@ def build_sdlc_portal_mcp_server(
                     },
                     "project_path": {"type": "string"},
                     "browse_path": {"type": "string"},
+                    "theme": {"type": "string", "enum": ["dark-slate", "warm-paper", "paper-on-dark"]},
                     "project_name": {"type": "string"},
                     "first_feature_slug": {"type": "string"},
                     "doc_path": {"type": "string"},

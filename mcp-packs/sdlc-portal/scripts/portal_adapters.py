@@ -54,7 +54,7 @@ class PortalStateStore:
 
     def load(self) -> dict[str, Any]:
         if not self.state_file.is_file():
-            return {"workspace_root": "", "active_project_path": "", "recent_projects": []}
+            return {"workspace_root": "", "active_project_path": "", "recent_projects": [], "theme": "dark-slate"}
         try:
             data = json.loads(self.state_file.read_text(encoding="utf-8"))
             if isinstance(data, dict):
@@ -62,10 +62,11 @@ class PortalStateStore:
                     "workspace_root": str(data.get("workspace_root") or ""),
                     "active_project_path": str(data.get("active_project_path") or ""),
                     "recent_projects": [str(p) for p in (data.get("recent_projects") or []) if p],
+                    "theme": str(data.get("theme") or "dark-slate"),
                 }
         except (OSError, json.JSONDecodeError):
             pass
-        return {"workspace_root": "", "active_project_path": "", "recent_projects": []}
+        return {"workspace_root": "", "active_project_path": "", "recent_projects": [], "theme": "dark-slate"}
 
     def _save(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.state_dir.mkdir(parents=True, exist_ok=True)
@@ -73,6 +74,15 @@ class PortalStateStore:
         tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
         tmp.replace(self.state_file)
         return payload
+
+    def set_theme(self, theme: str) -> dict[str, Any]:
+        valid = {"dark-slate", "warm-paper", "paper-on-dark"}
+        chosen = theme.strip().lower() if theme else "dark-slate"
+        if chosen not in valid:
+            chosen = "dark-slate"
+        cur = self.load()
+        cur["theme"] = chosen
+        return self._save(cur)
 
     def sync_workspace_root(self, workspace_path: Path) -> dict[str, Any]:
         """Auto-bind to the active Antigravity window's workspace root (preserving child sub-projects inside a monorepo)."""
@@ -99,6 +109,7 @@ class PortalStateStore:
                 "workspace_root": ws_str,
                 "active_project_path": new_active,
                 "recent_projects": recents[:12],
+                "theme": cur.get("theme") or "dark-slate",
             }
         )
 
@@ -112,6 +123,7 @@ class PortalStateStore:
                 "workspace_root": cur.get("workspace_root") or resolved,
                 "active_project_path": resolved,
                 "recent_projects": recents[:12],
+                "theme": cur.get("theme") or "dark-slate",
             }
         )
 
