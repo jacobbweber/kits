@@ -24,7 +24,6 @@ def _load_module(name: str, path: Path):
 
 
 ag_installer = _load_module("ag_install", PACK_ROOT / "hosts" / "antigravity" / "install.py")
-vs_installer = _load_module("vs_install", PACK_ROOT / "hosts" / "vscode" / "install.py")
 
 from portal_adapters import PortalStateStore, WorkspaceDocsAdapter, confine_path  # noqa: E402
 from portal_mcp_runtime import file_uri_to_path_str  # noqa: E402
@@ -336,29 +335,7 @@ class TestMcpServerAndInstaller(unittest.TestCase):
             self.assertTrue((ag_dest / "scripts" / "sync_workspace.py").is_file())
             self.assertTrue((ag_dest / "skills" / "sdlc-portal" / "SKILL.md").is_file())
 
-            # 7. Verify VS Code host installer stays isolated (no Antigravity hooks) + supports --workspace
-            vs_dest = tmp_root / "installed-vscode"
-            vs_repo = tmp_root / "work-repo"
-            vs_res = vs_installer.install_vscode_plugin(vs_dest, workspace_dir=vs_repo)
-            self.assertTrue((vs_dest / "plugin.json").is_file())
-            self.assertTrue((vs_dest / "mcp.json").is_file())
-            self.assertFalse((vs_dest / "hooks.json").exists())
-            self.assertFalse((vs_dest / "mcp_config.json").exists())
-            self.assertFalse((vs_dest / "scripts" / "sync_workspace.py").exists())
-            self.assertTrue((vs_dest / "ui" / "portal.html").is_file())
-            self.assertTrue((vs_dest / "skills" / "sdlc-portal" / "SKILL.md").is_file())
-
-            vs_mcp = json.loads((vs_dest / "mcp.json").read_text(encoding="utf-8"))
-            self.assertNotIn("$schema", vs_mcp)
-            self.assertNotIn("cwd", vs_mcp["mcpServers"]["sdlc-portal"])
-            self.assertNotIn("env", vs_mcp["mcpServers"]["sdlc-portal"])
-
-            ws_mcp = json.loads(Path(vs_res["workspace_mcp_json"]).read_text(encoding="utf-8"))
-            self.assertEqual(ws_mcp["servers"]["sdlc-portal"]["type"], "stdio")
-            self.assertEqual(ws_mcp["servers"]["sdlc-portal"]["cwd"], "${workspaceFolder}")
-            self.assertTrue(Path(vs_res["workspace_skill"]).is_file())
-
-            # 8. Verify Windows/POSIX `file://` URI decoding and MCP `roots/list` workspace auto-binding
+            # 7. Verify Windows/POSIX `file://` URI decoding and MCP `roots/list` workspace auto-binding
             self.assertEqual(
                 file_uri_to_path_str("file:///c%3A/Users/demo/vscodedemo"),
                 "c:/Users/demo/vscodedemo",

@@ -1,0 +1,50 @@
+{
+  "name": "vscode-markdown-portal",
+  "displayName": "Markdown Section Portal",
+  "description": "Calm, read-only section-by-section Markdown reader for any repository with adaptive header tabs, GFM tables, Mermaid diagrams, and Dark Slate / Midnight Blue / Paper on Dark themes.",
+  "version": "1.0.0",
+  "publisher": "kits-local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "activationEvents": [
+    "onCommand:markdownPortal.openReader",
+    "onCommand:markdownPortal.openActiveFile"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "markdownPortal.openReader",
+        "title": "Markdown Portal: Open Repo Reader",
+        "icon": "$(book)"
+      },
+      {
+        "command": "markdownPortal.openActiveFile",
+        "title": "Markdown Portal: Open File in Section Reader",
+        "icon": "$(book)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "markdownPortal.openActiveFile",
+          "when": "editorLangId == markdown",
+          "group": "navigation@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "markdownPortal.openActiveFile",
+          "when": "resourceExtname == .md || resourceExtname == .markdown",
+          "group": "navigation@1"
+        }
+      ]
+    }
+  }
+}
