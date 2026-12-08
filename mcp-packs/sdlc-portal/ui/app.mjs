@@ -1047,7 +1047,10 @@ function render() {
     });
   });
 
-  const anyOverlay = state.showMoreMenu || state.showInbox || (state.mapOpen && !state.mapPinned);
+  const hasPopover = state.showMoreMenu || state.showInbox;
+  const hasMapBackdrop = state.mapOpen && !state.mapPinned;
+  const anyOverlay = hasPopover || hasMapBackdrop;
+  const mapOnlyBackdrop = !hasPopover && hasMapBackdrop;
 
   // Group docs for Slide-Out Map
   const groups = [];
@@ -1343,7 +1346,7 @@ function render() {
     }
   } else {
     sectionMainBody = `
-      <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="sp-edit-wrap">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--sp-muted)">
           <span style="font-family:var(--sp-mono)">${escapeHtml(doc.path)} &rsaquo; ## ${escapeHtml(secTpl.heading)}</span>
           <div style="display:flex;align-items:center;gap:12px">
@@ -1370,11 +1373,11 @@ function render() {
 
   root.innerHTML = `
     <div class="sp-root">
-      <div class="sp-backdrop${anyOverlay ? "" : " sp-hidden"}" data-action="close-overlays"></div>
+      <div class="sp-backdrop${anyOverlay ? "" : " sp-hidden"}${mapOnlyBackdrop ? " is-map-only" : ""}" data-action="close-overlays"></div>
 
       <div class="sp-stage">
-        <!-- SLIDE-OUT PROJECT LIFECYCLE MAP -->
-        <aside class="sp-drawer${state.mapOpen ? "" : " sp-hidden"}${state.mapPinned ? "" : " is-overlay"}">
+        <!-- SLIDE-OUT / SIDE-DOCKED PROJECT LIFECYCLE MAP -->
+        <aside class="sp-drawer${state.mapOpen ? "" : " sp-hidden"}">
           <div class="sp-drawer-head">
             <div>
               <div class="sp-drawer-title">Project Lifecycle</div>
