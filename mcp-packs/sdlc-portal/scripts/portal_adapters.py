@@ -177,6 +177,7 @@ class WorkspaceDocsAdapter:
             "venv",
             "bin",
             "obj",
+            "archive",
             "trash",
             "04_archive",
         }
