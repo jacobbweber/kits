@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sdlc-portal",
+  "version": "1.2.0",
+  "description": "Guided SDLC Doc Portal MCP App and Agent Skill over plain Git Markdown: section-by-section reader/editor with GFM & A-Frame Mermaid SVG diagrams, 3-Option Adopt/Append/Tweak AI cards, and 4-point Stage-Gate checks."
+}

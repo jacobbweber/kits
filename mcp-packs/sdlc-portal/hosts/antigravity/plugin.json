@@ -1,7 +1,7 @@
 {
   "name": "sdlc-portal",
   "displayName": "Guided SDLC Doc Portal",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Grounded Minimalist Side-Pane SDLC Project Builder auto-bound to your active project workspace: section-by-section reader/editor with zero-CDN GFM & A-Frame Mermaid SVG diagrams, 3-Option Adopt/Append/Tweak AI cards (Starter Drafts, Reviews, Spike Facts), and 4-point Stage-Gate checks.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

@@ -59,6 +59,8 @@ function syncHostContext(ctx) {
   if (ctx.theme) applyDocumentTheme(ctx.theme);
   if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
   if (ctx.styles?.css?.fonts) applyHostFonts(ctx.styles.css.fonts);
+  const isInlineConstrained = typeof ctx.containerDimensions?.maxHeight === "number" && ctx.containerDimensions.maxHeight > 0;
+  document.documentElement.classList.toggle("is-inline-host", isInlineConstrained);
 }
 
 // ============================================================================

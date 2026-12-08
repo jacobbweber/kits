@@ -51,7 +51,7 @@ The Portal slices each Markdown file into focused views by its exact `##` headin
 
 ## 2. Driving the MCP App & 3-Option AI Cards (`sdlc-portal` MCP Tools)
 
-Whenever `sdlc-portal_sdlc-portal` MCP tools are available, prefer driving the live Portal directly instead of dumping huge walls of Markdown into chat:
+Whenever `sdlc-portal` MCP tools (`open_sdlc_portal`, `sdlc_scaffold_project`, `sdlc_post_guidance_card`, `sdlc_stage_gate_check`) are available, prefer driving the live Portal directly instead of dumping huge walls of Markdown into chat:
 
 1. **Initialize a Repo (`sdlc_scaffold_project`):**
    - Call `sdlc_scaffold_project(project_path="/abs/path/to/repo", project_name="...", first_feature_slug="...")` to create missing governed `.md` files and `docs/.sdlc-reviews.json` without overwriting existing files, then call `open_sdlc_portal(project_path="/abs/path/to/repo")` so the Side Pane opens live.

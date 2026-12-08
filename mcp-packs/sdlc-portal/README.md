@@ -1,70 +1,89 @@
 # Guided SDLC Doc Portal (`sdlc-portal`)
 
-Grounded Minimalist **Antigravity Side-Pane MCP App + Agent Skill** (`v1.1.0`) that automatically binds to whichever project workspace you open and turns plain Git-tracked Markdown specifications (`AGENTS.md`, `docs/product.md`, `docs/architecture.md`, `docs/features/00-backlog.md`, `feature-overview.md`, `engineering-design.md`) into an interactive, section-by-section **SDLC Project Builder**—with zero repo clutter, zero Node/npm build requirement, and zero external CDN dependencies.
+Grounded Minimalist **MCP App + Agent Skill** (`v1.2.0`) built on open standards (`@modelcontextprotocol/ext-apps` + `agentskills.io` `SKILL.md`) that turns plain Git-tracked Markdown specifications (`AGENTS.md`, `docs/product.md`, `docs/architecture.md`, `docs/features/00-backlog.md`, `feature-overview.md`, `engineering-design.md`) into an interactive, section-by-section **SDLC Project Builder** across **both Antigravity and Visual Studio Code**—with zero repo clutter, zero Node/npm build requirement, and zero external CDN dependencies.
 
 ---
 
-## Key Design Principles
+## Architecture: 1 Shared Core + 2 Thin IDE Host Subfolders
 
-1. **Zero Repo Pollution & Automatic Per-Project Binding (`hooks.json`):**
-   - Installed once per machine (`~/.gemini/config/plugins/sdlc-portal`) and scoped strictly to the **Project Side Pane (`aux_pane`)**—never cluttering the global left sidebar.
-   - A silent 10ms cross-platform `SessionStart` / `PreInvocation` hook (`run-workspace-sync.cmd` -> `sync_workspace.py`) automatically binds the Portal to your open Antigravity workspace (`workspacePaths[0]`), while also offering a clickable visual sub-project & folder picker when opened from a parent workspace folder.
-   - Target repositories contain **only clean Markdown** (`AGENTS.md`, `docs/*.md`, `docs/.sdlc-reviews.json`)—and only when you opt in by clicking **Initialize Guided SDLC Docs**.
-2. **Focused `## Section` Slicing + Live GFM / A-Frame Mermaid SVG Rendering:**
-   - View or edit one bite-sized `##` section at a time (or toggle `Full Document`), complete with built-in reference examples and a zero-CDN interactive A-Frame SVG flowchart engine.
-3. **Unified 3-Option `Adopt / Append / Tweak` AI Card Primitive (`docs/.sdlc-reviews.json` v1.2):**
-   - **`draft` (`Draft 3 Starters`):** Proposes 3 differently scoped drafts (`Minimal v1 (Recommended)`, `Standard`, `Strict`) for blank or early sections so the human actively chooses scope.
-   - **`review` (Gap & Boundary Audit):** Flags vague wording, unresolved `[OPEN]` decisions, Stage 1–3 implementation leaks, or Stage 4 boundary violations with 3 ready-to-adopt fixes.
-   - **`spike_fact` (Post-Spike External Fact Capture, `mode: "append"`):** Appends proven external API/SDK/cmdlet quirks directly onto `docs/architecture.md › ## Verified External System Facts` without overwriting existing bullets.
-4. **4-Point Stage-Gate Readiness Check:**
-   - Deterministically audits (1) `0` empty governed sections, (2) `0` `[OPEN]` tags, (3) `0` Stage 1–3 code/SDK leaks, and (4) `0` open `review` blockers before Stage 5 coding begins.
-
----
-
-## Package Layout (A-Frame Architecture)
+Following **Adapter separation**, 95% of the package (`SKILL.md`, `templates/`, `scripts/`, `ui/`) lives once at the pack root, while thin IDE-specific manifests and installers live in isolated `hosts/antigravity/` and `hosts/vscode/` subfolders so neither IDE pollutes the other:
 
 ```text
 sdlc-portal/
-├── README.md                              # Pack overview, install commands & helper prompts
-├── SKILL.md                               # Portable agent skill (governed ## headings + 3-option cards)
-├── templates/                             # Universal language-agnostic Stage 1–4 Markdown templates
-├── scripts/                               # Pure-Python 3.11+ stdlib MCP App server (0 pip dependencies)
+├── README.md                              # Pack overview, dual-IDE install commands & helper prompts
+├── SKILL.md                               # Single source-of-truth portable skill (copied by both installers)
+├── templates/                             # Shared language-agnostic Stage 1–4 Markdown templates
+├── scripts/                               # Shared pure-Python 3.11+ stdlib MCP App server (0 pip deps)
 │   ├── portal_models.py                   # Data Models: 26 governed ## section schemas & helpers
 │   ├── portal_policy.py                   # Core / Policy: Markdown ## slicer/splicer, card validator, 4-point Stage-Gate
 │   ├── portal_adapters.py                 # Adapters: Workspace I/O, folder browser, scaffolder, .sdlc-reviews.json & state store
 │   ├── portal_mcp_runtime.py              # Runtime Adapter: JSON-RPC 2.0 stdio transport & secret-redacted audit log
 │   ├── sdlc_portal_mcp_server.py          # Coordinator: MCP tools + `ui://sdlc-portal/app.html` resource
-│   └── sync_workspace.py                  # Silent hook handler syncing active `workspacePaths[0]`
-├── ui/                                    # Self-contained MCP App UI (pure-Python bundler, 0 Node/CDN deps)
-│   ├── app.css                            # Grounded Minimalist tonal surface styling (--color-* host tokens)
+│   └── sync_workspace.py                  # Antigravity hook helper syncing active `workspacePaths[0]`
+├── ui/                                    # Shared self-contained MCP App UI (auto-adapts Side Pane vs. Inline Chat)
+│   ├── app.css                            # Grounded Minimalist tonal styling (--color-* host tokens + inline/pane rules)
 │   ├── app.mjs                            # MCP App client (@modelcontextprotocol/ext-apps)
 │   ├── build_ui.py                        # Pure-Python bundler -> ui/portal.html
 │   └── portal.html                        # Built single-file MCP App resource
-├── plugin/                                # Antigravity plugin bundle (`~/.gemini/config/plugins/sdlc-portal`)
-│   ├── plugin.json
-│   ├── hooks.json                         # SessionStart & PreInvocation workspace-binding hook
-│   ├── README.md
-│   ├── assets/logo.svg
-│   ├── skills/sdlc-portal/SKILL.md
-│   └── scripts/
-│       ├── install_plugin.py              # Cross-platform Windows/macOS/Linux in-place installer
-│       └── run-workspace-sync.cmd         # Polyglot Windows cmd + POSIX sh hook launcher
+├── hosts/                                 # Thin IDE-specific host adapters (zero duplicated core logic)
+│   ├── antigravity/                       # Antigravity Side-Pane plugin (`~/.gemini/config/plugins/sdlc-portal`)
+│   │   ├── plugin.json
+│   │   ├── hooks.json
+│   │   ├── README.md
+│   │   ├── assets/logo.svg
+│   │   ├── scripts/run-workspace-sync.cmd
+│   │   └── install.py
+│   └── vscode/                            # VS Code Agent Plugin & `.vscode/mcp.json` host (`~/.copilot/plugins/sdlc-portal`)
+│       ├── plugin.json                    # Agent Plugins 1.0 manifest
+│       ├── README.md                      # Global plugin & corporate per-workspace `.vscode/mcp.json` guide
+│       ├── assets/logo.svg
+│       └── install.py
 └── tests/
-    └── test_sdlc_portal.py                # Unit + JSON-RPC MCP + workspace-hook tests
+    └── test_sdlc_portal.py                # Unit + JSON-RPC MCP + dual-host installer tests
 ```
 
 ---
 
-## Installation (Linux, macOS, & Windows)
+## Installation
 
-Always **copy/install** the plugin into `~/.gemini/config/plugins/sdlc-portal` using `install_plugin.py` (never mount directly from a `kits/` Git checkout):
+Always **install/copy** into your local user config directory via the host's `install.py` (never mount directly from a `kits/` Git checkout).
+
+### 1. Antigravity (`hosts/antigravity/install.py`)
 
 ```bash
 # Linux / macOS
-python3 mcp-packs/sdlc-portal/plugin/scripts/install_plugin.py
+python3 mcp-packs/sdlc-portal/hosts/antigravity/install.py
 
 # Windows (PowerShell)
-python .\mcp-packs\sdlc-portal\plugin\scripts\install_plugin.py
+python .\mcp-packs\sdlc-portal\hosts\antigravity\install.py
+```
+Installs into `~/.gemini/config/plugins/sdlc-portal` with `aux_pane` Side-Pane docking and automatic `SessionStart`/`PreInvocation` project binding.
+
+### 2. Visual Studio Code (`hosts/vscode/install.py`)
+
+**Option A — Global VS Code Agent Plugin (install once per machine):**
+```powershell
+# Windows (PowerShell)
+python .\mcp-packs\sdlc-portal\hosts\vscode\install.py
+
+# Linux / macOS
+python3 mcp-packs/sdlc-portal/hosts/vscode/install.py
+```
+Installs into `~/.copilot/plugins/sdlc-portal` (with Agent Plugins 1.0 `plugin.json` + `mcp.json` bound automatically to `"${workspaceFolder}"`) and prints the exact `"chat.plugins.enabled"` / `"chat.pluginLocations"` block for your VS Code `settings.json`.
+
+**Option B — Per-Workspace `.vscode/mcp.json` (for locked-down corporate VS Code setups):**
+```powershell
+python .\mcp-packs\sdlc-portal\hosts\vscode\install.py --workspace C:\path\to\your\repo
+```
+Also writes `<repo>/.vscode/mcp.json` (`"type": "stdio"`, `"cwd": "${workspaceFolder}"`) and `<repo>/.github/skills/sdlc-portal/SKILL.md` so no global plugin settings are required.
+
+---
+
+## Rebuilding & Running Tests
+
+```bash
+python3 mcp-packs/sdlc-portal/ui/build_ui.py
+python3 -m unittest discover -s mcp-packs/sdlc-portal/tests -v
 ```
 
 ---

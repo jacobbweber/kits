@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import tempfile
@@ -10,12 +11,21 @@ from pathlib import Path
 
 PACK_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = PACK_ROOT / "scripts"
-PLUGIN_SCRIPTS_DIR = PACK_ROOT / "plugin" / "scripts"
-for p in (SCRIPTS_DIR, PLUGIN_SCRIPTS_DIR):
-    if str(p) not in sys.path:
-        sys.path.insert(0, str(p))
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
 
-from install_plugin import install_plugin  # noqa: E402
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ag_installer = _load_module("ag_install", PACK_ROOT / "hosts" / "antigravity" / "install.py")
+vs_installer = _load_module("vs_install", PACK_ROOT / "hosts" / "vscode" / "install.py")
+
 from portal_adapters import PortalStateStore, WorkspaceDocsAdapter, confine_path  # noqa: E402
 from portal_policy import (  # noqa: E402
     compute_stage_gate_audit,
@@ -313,16 +323,37 @@ class TestMcpServerAndInstaller(unittest.TestCase):
             self.assertEqual(b_info["current_path"], str(monorepo.resolve()))
             self.assertTrue(any(d["name"] == "sandbox" for d in b_info["subdirs"]))
 
-            # 6. Verify plugin installer copies bundle + hooks cleanly
-            install_dest = tmp_root / "installed-plugin"
-            install_plugin(install_dest)
-            self.assertTrue((install_dest / "plugin.json").is_file())
-            self.assertTrue((install_dest / "hooks.json").is_file())
-            self.assertTrue((install_dest / "mcp_config.json").is_file())
-            self.assertTrue((install_dest / "ui" / "portal.html").is_file())
-            self.assertTrue((install_dest / "scripts" / "run-workspace-sync.cmd").is_file())
-            self.assertTrue((install_dest / "scripts" / "sync_workspace.py").is_file())
-            self.assertTrue((install_dest / "skills" / "sdlc-portal" / "SKILL.md").is_file())
+            # 6. Verify Antigravity host installer copies shared core + Antigravity hooks cleanly
+            ag_dest = tmp_root / "installed-antigravity"
+            ag_installer.install_antigravity_plugin(ag_dest)
+            self.assertTrue((ag_dest / "plugin.json").is_file())
+            self.assertTrue((ag_dest / "hooks.json").is_file())
+            self.assertTrue((ag_dest / "mcp_config.json").is_file())
+            self.assertFalse((ag_dest / "mcp.json").exists())
+            self.assertTrue((ag_dest / "ui" / "portal.html").is_file())
+            self.assertTrue((ag_dest / "scripts" / "run-workspace-sync.cmd").is_file())
+            self.assertTrue((ag_dest / "scripts" / "sync_workspace.py").is_file())
+            self.assertTrue((ag_dest / "skills" / "sdlc-portal" / "SKILL.md").is_file())
+
+            # 7. Verify VS Code host installer stays isolated (no Antigravity hooks) + supports --workspace
+            vs_dest = tmp_root / "installed-vscode"
+            vs_repo = tmp_root / "work-repo"
+            vs_res = vs_installer.install_vscode_plugin(vs_dest, workspace_dir=vs_repo)
+            self.assertTrue((vs_dest / "plugin.json").is_file())
+            self.assertTrue((vs_dest / "mcp.json").is_file())
+            self.assertFalse((vs_dest / "hooks.json").exists())
+            self.assertFalse((vs_dest / "mcp_config.json").exists())
+            self.assertFalse((vs_dest / "scripts" / "sync_workspace.py").exists())
+            self.assertTrue((vs_dest / "ui" / "portal.html").is_file())
+            self.assertTrue((vs_dest / "skills" / "sdlc-portal" / "SKILL.md").is_file())
+
+            vs_mcp = json.loads((vs_dest / "mcp.json").read_text(encoding="utf-8"))
+            self.assertEqual(vs_mcp["mcpServers"]["sdlc-portal"]["cwd"], "${workspaceFolder}")
+
+            ws_mcp = json.loads(Path(vs_res["workspace_mcp_json"]).read_text(encoding="utf-8"))
+            self.assertEqual(ws_mcp["servers"]["sdlc-portal"]["type"], "stdio")
+            self.assertEqual(ws_mcp["servers"]["sdlc-portal"]["cwd"], "${workspaceFolder}")
+            self.assertTrue(Path(vs_res["workspace_skill"]).is_file())
 
 
 if __name__ == "__main__":
