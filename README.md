@@ -80,6 +80,7 @@ When creating or looking for a kit, run down this checklist from top to bottom a
 | :--- | :--- | :--- | :--- |
 | **Workshop Workspace Taxonomy** | [`scaffolds/workshop-taxonomy/`](./scaffolds/workshop-taxonomy/README.md) | Workspace Scaffold | Cross-platform single-root `workshop/` folder skeleton (`development/`, `sandbox/`, `scratch/`, `services/{prod,qa}/`, `archive/`, `trash/`), 5-Second Sorting Test `README.md`, and idempotent Python bootstrapper (`init_workshop.py`). |
 | **GitHub Repo Hygiene** | [`scaffolds/github-repo-hygiene/`](./scaffolds/github-repo-hygiene/README.md) | Repo Scaffold | Drop-in `.github/` collaboration pack (`card.yml` autonomous work card, Story/Bug/Epic Issue Forms, PR template with 2-Min Human Verification Runbook, declarative `labels.yml`), polyglot `.gitignore`, and `CHANGELOG.md`. |
+| **Game Studio Scaffold** | [`scaffolds/gamedev-studio/`](./scaffolds/gamedev-studio/README.md) | Repo Scaffold | Genre-agnostic UE 5.8 + Blender 5.2 Stage-Gate game studio skeleton (`AGENTS.md`, 6 living bibles including `METRICS.md`/`SYSTEMS.md`/`ASSETS.md`, Implied Game Basics slice template, 8 lean discipline skills with `creative-director-intake`, and `audit-project.ps1`). |
 
 ### 4. Engineering Guides (`guides/`)
 

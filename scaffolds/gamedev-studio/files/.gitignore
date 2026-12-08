@@ -1,0 +1,36 @@
+# Unreal Engine 5 generated directories
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+**/Binaries/
+**/DerivedDataCache/
+**/Intermediate/
+**/Saved/
+**/Build/
+
+# Visual Studio / Rider / IDE workspace files
+.vs/
+.idea/
+.vscode/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+.vsconfig
+
+# Blender backup & temporary render files
+*.blend1
+*.blend2
+tools/blender/.tmp/
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.venv/
+Thumbs.db
+Desktop.ini
+.DS_Store
