@@ -1,0 +1,12 @@
+{
+  "name": "sdlc-portal",
+  "displayName": "Guided SDLC Doc Portal",
+  "version": "1.0.0",
+  "description": "Grounded Minimalist Side-Pane & Full-Page SDLC Project Builder over plain Git Markdown: section-by-section reader/editor with zero-CDN GFM & A-Frame Mermaid SVG diagrams, 3-Option Adopt/Append/Tweak AI cards (Starter Drafts, Reviews, Spike Facts), and 4-point Stage-Gate checks.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the Guided SDLC Doc Portal for this project",
+    "Audit my project's SDLC docs and post 3-option review cards to the Portal",
+    "Run the 4-point Stage-Gate Readiness Check before Stage 5 coding"
+  ]
+}

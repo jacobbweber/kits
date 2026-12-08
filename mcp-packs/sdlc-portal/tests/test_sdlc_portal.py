@@ -1,0 +1,281 @@
+"""Unit and JSON-RPC integration tests for `sdlc-portal` (Policy, Adapters, Installer, and MCP App Server)."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PACK_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = PACK_ROOT / "scripts"
+PLUGIN_SCRIPTS_DIR = PACK_ROOT / "plugin" / "scripts"
+for p in (SCRIPTS_DIR, PLUGIN_SCRIPTS_DIR):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+from install_plugin import install_plugin  # noqa: E402
+from portal_adapters import WorkspaceDocsAdapter, confine_path  # noqa: E402
+from portal_policy import (  # noqa: E402
+    compute_stage_gate_audit,
+    parse_markdown_sections,
+    splice_markdown_section,
+    validate_and_normalize_card,
+)
+from sdlc_portal_mcp_server import APP_URI, build_sdlc_portal_mcp_server  # noqa: E402
+
+
+class TestPortalPolicy(unittest.TestCase):
+    def test_splice_replace_and_append_preserves_neighbors_and_fences(self) -> None:
+        initial = (
+            "# System Architecture — Demo\n\n"
+            "## Macro Architecture & Layer Rules\n\n"
+            "```mermaid\n"
+            "flowchart TD\n"
+            "  %% ## Fake Heading Inside Fence\n"
+            "  A --> B\n"
+            "```\n\n"
+            "## Verified External System Facts\n\n"
+            "- Fact 1: Token expires in 60s.\n"
+        )
+        appended = splice_markdown_section(
+            initial,
+            schema_key="architecture",
+            fallback_title="System Architecture",
+            section_heading="Verified External System Facts",
+            new_content="- Fact 2: Refresh at <= 10s remaining.",
+            mode="append",
+        )
+        parsed = parse_markdown_sections(appended, "architecture", "System Architecture")
+        self.assertIn("flowchart TD", parsed["values"][0])
+        self.assertIn("- Fact 1: Token expires in 60s.", parsed["values"][4])
+        self.assertIn("- Fact 2: Refresh at <= 10s remaining.", parsed["values"][4])
+
+        replaced = splice_markdown_section(
+            appended,
+            schema_key="architecture",
+            fallback_title="System Architecture",
+            section_heading="Error Handling & Observability",
+            new_content="- Never log raw secret tokens.",
+            mode="replace",
+        )
+        parsed2 = parse_markdown_sections(replaced, "architecture", "System Architecture")
+        self.assertEqual(parsed2["values"][3], "- Never log raw secret tokens.")
+        self.assertIn("- Fact 2:", parsed2["values"][4])
+
+    def test_validate_card_enforces_three_options_and_single_recommended(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_and_normalize_card(
+                {
+                    "card_type": "review",
+                    "doc_path": "docs/product.md",
+                    "section_heading": "Problem Statement",
+                    "title": "Too few options",
+                    "message": "Only 2 options.",
+                    "options": [
+                        {"label": "A", "recommended": True, "rationale": "r1", "proposed_markdown": "m1"},
+                        {"label": "B", "recommended": False, "rationale": "r2", "proposed_markdown": "m2"},
+                    ],
+                }
+            )
+
+        valid = validate_and_normalize_card(
+            {
+                "card_type": "spike_fact",
+                "doc_path": "docs/architecture.md",
+                "section_heading": "Verified External System Facts",
+                "title": "Spike result",
+                "message": "Confirmed behavior.",
+                "options": [
+                    {"label": "A", "recommended": True, "rationale": "r1", "proposed_markdown": "- f1"},
+                    {"label": "B", "recommended": False, "rationale": "r2", "proposed_markdown": "- f2"},
+                    {"label": "C", "recommended": False, "rationale": "r3", "proposed_markdown": "- f3"},
+                ],
+            }
+        )
+        self.assertEqual(valid["options"][0]["mode"], "append")
+
+    def test_stage_gate_catches_open_and_stage3_leaks(self) -> None:
+        docs = [
+            {
+                "id": "product",
+                "title": "Product Vision & Scope",
+                "path": "docs/product.md",
+                "schema": "product",
+                "values": ["Goal text", "Problem text", "Scope text", "Success text"],
+            },
+            {
+                "id": "f01-ov",
+                "title": "F01 Feature Overview",
+                "path": "docs/features/F01-demo/feature-overview.md",
+                "schema": "overview",
+                "values": [
+                    "As an admin, I want checks.",
+                    "| # | Given | When | Then |\n|---|---|---|---|\n| 1 | a | b | c |",
+                    "Included: checks in private/core/Helper.ps1",
+                    "- [OPEN] Should duplicates fail?",
+                ],
+            },
+        ]
+        audit = compute_stage_gate_audit(docs, [])
+        self.assertFalse(audit["all_passed"])
+        by_id = {c["id"]: c for c in audit["checks"]}
+        self.assertTrue(by_id["completeness"]["passed"])
+        self.assertFalse(by_id["decisions"]["passed"])
+        self.assertFalse(by_id["purity"]["passed"])
+
+
+class TestMcpServerAndInstaller(unittest.TestCase):
+    def test_end_to_end_scaffold_cards_ui_actions_and_stage_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            proj_dir = tmp_root / "demo-project"
+            state_dir = tmp_root / "state"
+
+            # Path traversal confinement check
+            proj_dir.mkdir()
+            with self.assertRaises(ValueError):
+                confine_path(proj_dir, "../outside.md")
+
+            srv = build_sdlc_portal_mcp_server(
+                mode="standard",
+                state_dir=state_dir,
+                templates_dir=PACK_ROOT / "templates",
+                ui_html_path=PACK_ROOT / "ui" / "portal.html",
+            )
+
+            # 1. Initialize & check tools/list + resources/read
+            init_res = srv.handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            self.assertIsNotNone(init_res)
+            tools_res = srv.handle_jsonrpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+            tools_by_name = {t["name"]: t for t in tools_res["result"]["tools"]}
+            self.assertIn("open_sdlc_portal", tools_by_name)
+            self.assertEqual(
+                tools_by_name["open_sdlc_portal"]["_meta"]["ui"]["resourceUri"],
+                APP_URI,
+            )
+            self.assertEqual(
+                tools_by_name["sdlc_ui_action"]["_meta"]["ui"]["visibility"],
+                ["app"],
+            )
+
+            res_read = srv.handle_jsonrpc(
+                {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": APP_URI}}
+            )
+            contents = res_read["result"]["contents"][0]
+            self.assertEqual(contents["mimeType"], "text/html;profile=mcp-app")
+            self.assertIn("__MCP_EXT_APPS__", contents["text"])
+
+            # 2. Scaffold project
+            scaf = srv.handle_jsonrpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "sdlc_scaffold_project",
+                        "arguments": {
+                            "project_path": str(proj_dir),
+                            "project_name": "VaultClient",
+                            "first_feature_slug": "approle-health",
+                        },
+                    },
+                }
+            )
+            self.assertFalse(scaf["result"]["isError"])
+            self.assertTrue((proj_dir / "docs" / "features" / "F01-approle-health" / "feature-overview.md").is_file())
+
+            # 3. Post a spike_fact card and adopt (append) via sdlc_ui_action
+            srv.handle_jsonrpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "sdlc_ui_action",
+                        "arguments": {
+                            "action": "save_section",
+                            "project_path": str(proj_dir),
+                            "doc_path": "docs/architecture.md",
+                            "section_heading": "Verified External System Facts",
+                            "content": "- Existing fact A.",
+                        },
+                    },
+                }
+            )
+            post = srv.handle_jsonrpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 6,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "sdlc_post_guidance_card",
+                        "arguments": {
+                            "project_path": str(proj_dir),
+                            "card_type": "spike_fact",
+                            "doc_path": "docs/architecture.md",
+                            "section_heading": "Verified External System Facts",
+                            "title": "AppRole lease TTL",
+                            "message": "Confirmed lease_duration field.",
+                            "options": [
+                                {
+                                    "label": "(Recommended) Option A",
+                                    "recommended": True,
+                                    "rationale": "Best default.",
+                                    "mode": "append",
+                                    "proposed_markdown": "- Appended spike fact B.",
+                                },
+                                {
+                                    "label": "Option B",
+                                    "recommended": False,
+                                    "rationale": "Short.",
+                                    "mode": "append",
+                                    "proposed_markdown": "- Short B.",
+                                },
+                                {
+                                    "label": "Option C",
+                                    "recommended": False,
+                                    "rationale": "Strict.",
+                                    "mode": "append",
+                                    "proposed_markdown": "- Strict B.",
+                                },
+                            ],
+                        },
+                    },
+                }
+            )
+            card_id = post["result"]["structuredContent"]["card"]["id"]
+
+            adopt = srv.handle_jsonrpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 7,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "sdlc_ui_action",
+                        "arguments": {
+                            "action": "adopt_option",
+                            "project_path": str(proj_dir),
+                            "card_id": card_id,
+                            "option_index": 0,
+                        },
+                    },
+                }
+            )
+            self.assertFalse(adopt["result"]["isError"])
+            arch_disk = (proj_dir / "docs" / "architecture.md").read_text(encoding="utf-8")
+            self.assertIn("- Existing fact A.", arch_disk)
+            self.assertIn("- Appended spike fact B.", arch_disk)
+
+            # 4. Verify plugin installer copies bundle cleanly
+            install_dest = tmp_root / "installed-plugin"
+            install_plugin(install_dest)
+            self.assertTrue((install_dest / "plugin.json").is_file())
+            self.assertTrue((install_dest / "mcp_config.json").is_file())
+            self.assertTrue((install_dest / "ui" / "portal.html").is_file())
+            self.assertTrue((install_dest / "skills" / "sdlc-portal" / "SKILL.md").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
