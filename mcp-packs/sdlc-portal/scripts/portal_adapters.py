@@ -52,17 +52,21 @@ class PortalStateStore:
         self.state_dir = state_dir.expanduser().resolve()
         self.state_file = self.state_dir / "portal_state.json"
 
+    VALID_THEMES = {"dark-slate", "paper-on-dark", "midnight-blue"}
+
     def load(self) -> dict[str, Any]:
         if not self.state_file.is_file():
             return {"workspace_root": "", "active_project_path": "", "recent_projects": [], "theme": "dark-slate"}
         try:
             data = json.loads(self.state_file.read_text(encoding="utf-8"))
             if isinstance(data, dict):
+                raw_theme = str(data.get("theme") or "dark-slate").strip().lower()
+                theme = raw_theme if raw_theme in self.VALID_THEMES else "dark-slate"
                 return {
                     "workspace_root": str(data.get("workspace_root") or ""),
                     "active_project_path": str(data.get("active_project_path") or ""),
                     "recent_projects": [str(p) for p in (data.get("recent_projects") or []) if p],
-                    "theme": str(data.get("theme") or "dark-slate"),
+                    "theme": theme,
                 }
         except (OSError, json.JSONDecodeError):
             pass
@@ -76,9 +80,8 @@ class PortalStateStore:
         return payload
 
     def set_theme(self, theme: str) -> dict[str, Any]:
-        valid = {"dark-slate", "warm-paper", "paper-on-dark"}
         chosen = theme.strip().lower() if theme else "dark-slate"
-        if chosen not in valid:
+        if chosen not in self.VALID_THEMES:
             chosen = "dark-slate"
         cur = self.load()
         cur["theme"] = chosen

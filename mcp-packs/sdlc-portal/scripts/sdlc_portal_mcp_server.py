@@ -24,7 +24,7 @@ from portal_policy import (  # noqa: E402
 )
 
 SERVER_NAME = "sdlc-portal-mcp"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.3.1"
 APP_URI = "ui://sdlc-portal/app.html"
 GUIDE_URI = "sdlc-portal://guide"
 DEFAULT_UI_HTML = SCRIPTS_DIR.parent / "ui" / "portal.html"
@@ -593,7 +593,7 @@ def build_sdlc_portal_mcp_server(
                     },
                     "project_path": {"type": "string"},
                     "browse_path": {"type": "string"},
-                    "theme": {"type": "string", "enum": ["dark-slate", "warm-paper", "paper-on-dark"]},
+                    "theme": {"type": "string", "enum": ["dark-slate", "midnight-blue", "paper-on-dark"]},
                     "project_name": {"type": "string"},
                     "first_feature_slug": {"type": "string"},
                     "doc_path": {"type": "string"},

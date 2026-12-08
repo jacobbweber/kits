@@ -38,45 +38,45 @@ html[data-portal-theme="dark-slate"] {
   --sp-grain: none;
 }
 
-/* Warm Grainy Paper Themes (Unlined, warm yellowish-parchment tones, soft tonal depth instead of dividers) */
-html[data-portal-theme="warm-paper"],
-html[data-portal-theme="paper-on-dark"] {
-  --sp-card: #ece0c4;
-  --sp-well: #e2d3b1;
-  --sp-text: #2a2015;
-  --sp-solid-fg: #f5ebd4;
-  --sp-muted: #66533c;
-  --sp-subtle: #877257;
-  --sp-border: rgba(88, 64, 32, 0.13);
-  --sp-border-subtle: rgba(88, 64, 32, 0.06);
-  --sp-primary: #265678;
-  --sp-success: #35632e;
-  --sp-warning: #9a570c;
-  --sp-danger: #9c2e24;
-  --sp-code: #783914;
-  --sp-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.068'/%3E%3C/svg%3E");
+/* Midnight Blue Theme (Deep nocturnal navy backdrop with elevated slate-navy surfaces) */
+html[data-portal-theme="midnight-blue"] {
+  --sp-bg: #060b14;
+  --sp-card: #0e1726;
+  --sp-well: #152238;
+  --sp-text: #e4ecf7;
+  --sp-solid-fg: #060b14;
+  --sp-muted: #8da0bc;
+  --sp-subtle: #637796;
+  --sp-border: #213352;
+  --sp-border-subtle: #192842;
+  --sp-primary: #6cb6ff;
+  --sp-success: #4ac26b;
+  --sp-warning: #e3b341;
+  --sp-danger: #ff6a69;
+  --sp-code: #8cd0ff;
+  --sp-grain: none;
 }
 
-html[data-portal-theme="warm-paper"] {
-  --sp-bg: #d9caa9;
-}
-
+/* Paper on Dark Theme (Unlined, cleaner cotton-ivory warm paper floating on dark black, soft tonal depth) */
 html[data-portal-theme="paper-on-dark"] {
   --sp-bg: #090b0e;
+  --sp-card: #f4f0e6;
+  --sp-well: #eae4d7;
+  --sp-text: #252019;
+  --sp-solid-fg: #f8f5ee;
+  --sp-muted: #645a4d;
+  --sp-subtle: #887d6e;
+  --sp-border: rgba(72, 58, 40, 0.12);
+  --sp-border-subtle: rgba(72, 58, 40, 0.06);
+  --sp-primary: #25587a;
+  --sp-success: #2f6630;
+  --sp-warning: #96560e;
+  --sp-danger: #a12e24;
+  --sp-code: #733b18;
+  --sp-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
 }
 
-/* Apply tactile matte paper grain & remove structural rule lines/dividers in Paper modes */
-html[data-portal-theme="warm-paper"] body {
-  background-image: var(--sp-grain);
-}
-
-html[data-portal-theme="warm-paper"] .sp-main,
-html[data-portal-theme="warm-paper"] .sp-drawer,
-html[data-portal-theme="warm-paper"] .sp-well,
-html[data-portal-theme="warm-paper"] .sp-popover,
-html[data-portal-theme="warm-paper"] .sp-opt-card,
-html[data-portal-theme="warm-paper"] .sp-diagram-fig,
-html[data-portal-theme="warm-paper"] .sp-table-wrap,
+/* Apply tactile matte paper grain & remove structural rule lines/dividers in Paper on Dark */
 html[data-portal-theme="paper-on-dark"] .sp-main,
 html[data-portal-theme="paper-on-dark"] .sp-drawer,
 html[data-portal-theme="paper-on-dark"] .sp-well,
@@ -87,25 +87,12 @@ html[data-portal-theme="paper-on-dark"] .sp-table-wrap {
   background-image: var(--sp-grain);
 }
 
-html[data-portal-theme="warm-paper"] .sp-main,
-html[data-portal-theme="warm-paper"] .sp-drawer,
 html[data-portal-theme="paper-on-dark"] .sp-main,
 html[data-portal-theme="paper-on-dark"] .sp-drawer {
   border-color: transparent;
-  box-shadow: 0 10px 30px rgba(32, 22, 10, 0.18);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
-html[data-portal-theme="warm-paper"] .sp-header,
-html[data-portal-theme="warm-paper"] .sp-footer,
-html[data-portal-theme="warm-paper"] .sp-tabs-wrap,
-html[data-portal-theme="warm-paper"] .sp-drawer-head,
-html[data-portal-theme="warm-paper"] .sp-drawer-foot,
-html[data-portal-theme="warm-paper"] .sp-pop-head,
-html[data-portal-theme="warm-paper"] .sp-pop-section,
-html[data-portal-theme="warm-paper"] .sp-md h1,
-html[data-portal-theme="warm-paper"] .sp-md h2,
-html[data-portal-theme="warm-paper"] .sp-table th,
-html[data-portal-theme="warm-paper"] .sp-table td,
 html[data-portal-theme="paper-on-dark"] .sp-header,
 html[data-portal-theme="paper-on-dark"] .sp-footer,
 html[data-portal-theme="paper-on-dark"] .sp-tabs-wrap,
@@ -120,9 +107,8 @@ html[data-portal-theme="paper-on-dark"] .sp-table td {
   border-color: transparent;
 }
 
-html[data-portal-theme="warm-paper"] .sp-table tr:nth-child(even) td,
 html[data-portal-theme="paper-on-dark"] .sp-table tr:nth-child(even) td {
-  background-color: rgba(92, 68, 36, 0.04);
+  background-color: rgba(72, 58, 40, 0.035);
 }
 
 *, *::before, *::after {

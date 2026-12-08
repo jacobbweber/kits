@@ -56,7 +56,7 @@ export function escapeHtml(str) {
 }
 
 function applyPortalTheme(themeId) {
-  const valid = ["dark-slate", "warm-paper", "paper-on-dark"];
+  const valid = ["dark-slate", "midnight-blue", "paper-on-dark"];
   const chosen = valid.includes(themeId) ? themeId : "dark-slate";
   state.portalTheme = chosen;
   document.documentElement.setAttribute("data-portal-theme", chosen);
@@ -65,8 +65,8 @@ function applyPortalTheme(themeId) {
 function renderThemeSelectHtml() {
   const opts = [
     { id: "dark-slate", label: "Dark Slate" },
+    { id: "midnight-blue", label: "Midnight Blue" },
     { id: "paper-on-dark", label: "Paper on Dark" },
-    { id: "warm-paper", label: "Warm Paper" },
   ];
   return `
     <select class="sp-theme-pill" data-role="theme-picker" title="Switch Portal Theme" aria-label="Portal Theme">
