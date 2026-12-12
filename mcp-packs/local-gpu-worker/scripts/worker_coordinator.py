@@ -12,13 +12,15 @@ from pathlib import Path
 from typing import Any, Callable
 
 from worker_adapters import (
-    NimoOllamaAdapter,
-    SparkVllmAdapter,
+    OllamaAdapter,
     StateStoreAdapter,
+    VllmAdapter,
     WorkspaceIoAdapter,
+    load_fleet_config,
     probe_fleet,
 )
 from worker_models import (
+    FleetConfig,
     FleetSnapshot,
     InferenceRequest,
     InferenceResult,
@@ -44,29 +46,47 @@ class GpuWorkerCoordinator:
 
     def __init__(
         self,
-        spark: SparkVllmAdapter | None = None,
-        nimo: NimoOllamaAdapter | None = None,
+        vllm: VllmAdapter | None = None,
+        ollama: OllamaAdapter | None = None,
         io_adapter: WorkspaceIoAdapter | None = None,
         state_store: StateStoreAdapter | None = None,
         snapshot_ttl_sec: float = 45.0,
+        fleet_config: FleetConfig | None = None,
     ) -> None:
-        self.spark = spark or SparkVllmAdapter()
-        self.nimo = nimo or NimoOllamaAdapter()
         self.io = io_adapter or WorkspaceIoAdapter()
         self.store = state_store or StateStoreAdapter()
+        self.fleet_config = fleet_config or load_fleet_config(self.store.root)
+        self.vllm = vllm if vllm is not None else VllmAdapter(
+            self.fleet_config.vllm.urls,
+            display_label=self.fleet_config.vllm.label,
+            concurrency_limit=self.fleet_config.vllm.concurrency,
+            enabled=self.fleet_config.vllm.enabled,
+        )
+        self.ollama = ollama if ollama is not None else OllamaAdapter(
+            self.fleet_config.ollama.urls,
+            display_label=self.fleet_config.ollama.label,
+            concurrency_limit=self.fleet_config.ollama.concurrency,
+            enabled=self.fleet_config.ollama.enabled,
+        )
         self.snapshot_ttl_sec = snapshot_ttl_sec
-        self.semaphores = NodeSemaphorePool()
+        self.semaphores = NodeSemaphorePool(
+            {"vllm": self.vllm.concurrency_limit, "ollama": self.ollama.concurrency_limit}
+        )
         self._lock = threading.Lock()
         self._cached_snapshot: FleetSnapshot | None = None
         self._cached_at: float = 0.0
-        self.runner = StateMachineRunner(dispatch_fn=self._dispatch_with_semaphore, io_adapter=self.io)
+        self.runner = StateMachineRunner(
+            dispatch_fn=self._dispatch_with_semaphore,
+            io_adapter=self.io,
+            ollama_anchor_model=self.fleet_config.ollama.anchor_model,
+        )
 
     def get_snapshot(self, refresh: bool = False) -> FleetSnapshot:
         now = time.monotonic()
         with self._lock:
             if not refresh and self._cached_snapshot is not None and (now - self._cached_at) < self.snapshot_ttl_sec:
                 return self._cached_snapshot
-        snap = probe_fleet(self.spark, self.nimo)
+        snap = probe_fleet(self.vllm, self.ollama)
         with self._lock:
             self._cached_snapshot = snap
             self._cached_at = time.monotonic()
@@ -75,7 +95,7 @@ class GpuWorkerCoordinator:
     def _call_single_node(self, route: RouteDecision, req: InferenceRequest) -> InferenceResult:
         sem = self.semaphores.acquire_for(route.node_id)
         with sem:
-            adapter = self.spark if route.node_id == "spark" else self.nimo
+            adapter = self.vllm if route.node_id == "vllm" else self.ollama
             return adapter.complete(route.base_url, route.model_id, req)
 
     def _dispatch_with_semaphore(self, route: RouteDecision, req: InferenceRequest) -> InferenceResult:
@@ -130,7 +150,21 @@ class GpuWorkerCoordinator:
 
     def fleet_status(self, refresh: bool = True) -> dict[str, Any]:
         snap = self.get_snapshot(refresh=refresh)
-        return {"ok": True, "fleet": snap.to_dict()}
+        out: dict[str, Any] = {
+            "ok": True,
+            "fleet": snap.to_dict(),
+            "fleet_config_path": self.fleet_config.config_path,
+            "configured": self.fleet_config.configured,
+        }
+        if len(snap.healthy_nodes()) == 0:
+            out["setup_required"] = True
+            out["setup_hint"] = (
+                "No local GPU endpoints responded. Run `python plugin/scripts/install_plugin.py --setup` "
+                "or configure `<state_dir>/fleet.json` (see `fleet.example.json`) or set "
+                "`GPU_WORKER_VLLM_URL` / `GPU_WORKER_OLLAMA_URL` to your Ollama and/or vLLM URL(s). "
+                "Models are auto-discovered from `/api/tags` and `/v1/models`."
+            )
+        return out
 
     def job_status(self, job_id: str = "", limit: int = 15) -> dict[str, Any]:
         if job_id.strip():
@@ -189,6 +223,7 @@ class GpuWorkerCoordinator:
                 estimated_tokens=est_tokens + 1500,
                 prefer_node=prefer_node,
                 allow_swap=False,
+                ollama_anchor_model=self.fleet_config.ollama.anchor_model,
             )
         except ValueError as exc:
             return {"ok": False, "error": str(exc), "violations": [str(exc)]}
@@ -247,6 +282,7 @@ class GpuWorkerCoordinator:
                 prefer_node=prefer_node,
                 explicit_model=explicit_model,
                 allow_swap=allow_swap,
+                ollama_anchor_model=self.fleet_config.ollama.anchor_model,
             )
         except ValueError as exc:
             return {"ok": False, "error": str(exc), "violations": [str(exc)]}
@@ -322,6 +358,7 @@ class GpuWorkerCoordinator:
                 estimated_tokens=est_tokens + 4096,
                 prefer_node=prefer_node,
                 allow_swap=False,
+                ollama_anchor_model=self.fleet_config.ollama.anchor_model,
             )
         except ValueError as exc:
             return {"ok": False, "error": str(exc), "violations": [str(exc)]}
@@ -370,6 +407,7 @@ class GpuWorkerCoordinator:
                 thinking="off",
                 prefer_node=prefer_node,
                 allow_swap=allow_swap,
+                ollama_anchor_model=self.fleet_config.ollama.anchor_model,
             )
         except ValueError as exc:
             return {"ok": False, "error": str(exc), "violations": [str(exc)]}
@@ -482,6 +520,7 @@ class GpuWorkerCoordinator:
                 estimated_tokens=est_tokens + 4096,
                 prefer_node=prefer_node,
                 allow_swap=False,
+                ollama_anchor_model=self.fleet_config.ollama.anchor_model,
             )
         except ValueError as exc:
             return {"ok": False, "error": str(exc), "violations": [str(exc)]}
@@ -564,7 +603,12 @@ class GpuWorkerCoordinator:
         judge_model = ""
         judge_verdict = "SKIPPED"
         if rigor == "judged" and (verify_passed in (None, True)):
-            j_route = select_cross_family_judge_route(snap, route, estimated_tokens=est_tokens + 3000)
+            j_route = select_cross_family_judge_route(
+                snap,
+                route,
+                estimated_tokens=est_tokens + 3000,
+                ollama_anchor_model=self.fleet_config.ollama.anchor_model,
+            )
             if j_route is not None:
                 states.append("CROSS_HOST_JUDGE")
                 j_res = self._dispatch_with_semaphore(
@@ -636,14 +680,15 @@ class GpuWorkerCoordinator:
             return {"ok": False, "error": f"No files matched paths: {paths}", "violations": ["no_matching_files"]}
 
         snap = self.get_snapshot()
-        pool_routes = select_dual_pool_routes(snap)
+        pool_routes = select_dual_pool_routes(snap, ollama_anchor_model=self.fleet_config.ollama.anchor_model)
         if not pool_routes:
             return {"ok": False, "error": "No ready GPU nodes available for batch_map.", "violations": ["no_healthy_nodes"]}
 
-        # Build weighted slot ring matching hardware semaphores (spark=2 slots, nimopc=1 slot -> 2:1 throughput ratio!)
+        # Build weighted slot ring matching each node's configured concurrency cap
         slot_ring: list[RouteDecision] = []
         for r in pool_routes:
-            weight = 2 if r.node_id == "spark" else 1
+            nd = snap.get_node(r.node_id)
+            weight = max(1, nd.concurrency_limit) if nd is not None else (2 if r.node_id == "vllm" else 1)
             slot_ring.extend([r] * weight)
 
         bounded_workers = max(1, min(int(concurrency), len(slot_ring), 4))
@@ -741,7 +786,7 @@ class GpuWorkerCoordinator:
             },
         )
 
-    def swap_spark_model(
+    def swap_vllm_model(
         self,
         model_id: str,
         *,
@@ -749,32 +794,32 @@ class GpuWorkerCoordinator:
         on_stage: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         snap = self.get_snapshot(refresh=True)
-        spark_node = snap.get_node("spark")
-        if spark_node is None or spark_node.state == "offline":
-            return {"ok": False, "error": "spark-0452 vLLM gateway is offline.", "violations": ["spark_unreachable"]}
-        known = [m.model_id for m in spark_node.models]
+        vllm_node = snap.get_node("vllm")
+        if vllm_node is None or vllm_node.state == "offline":
+            return {"ok": False, "error": "vLLM endpoint is offline or disabled.", "violations": ["vllm_unreachable"]}
+        known = [m.model_id for m in vllm_node.models]
         if known and model_id not in known:
             return {
                 "ok": False,
-                "error": f"Unknown spark-0452 model '{model_id}'. Allowed: {known}",
+                "error": f"Unknown vLLM model '{model_id}'. Allowed: {known}",
                 "violations": [f"Allowed models: {known}"],
             }
-        res = self.spark.swap_and_poll(
-            spark_node.base_url,
+        res = self.vllm.swap_and_poll(
+            vllm_node.base_url,
             model_id,
             timeout_seconds=max(360, min(int(timeout_seconds), 1200)),
             on_stage=on_stage,
         )
         self.get_snapshot(refresh=True)
         if not res.ok:
-            return self._record_trace("worker_swap_spark_model", {"ok": False, "error": res.error})
+            return self._record_trace("worker_swap_vllm_model", {"ok": False, "error": res.error})
         return self._record_trace(
-            "worker_swap_spark_model",
+            "worker_swap_vllm_model",
             {
                 "ok": True,
                 "swapped_to": model_id,
                 "elapsed_ms": res.elapsed_ms,
-                "base_url": spark_node.base_url,
+                "base_url": vllm_node.base_url,
             },
         )
 
@@ -793,10 +838,17 @@ class GpuWorkerCoordinator:
             "ok": True,
             **agg,
             "state_dir": str(self.store.root),
+            "host_labels": {
+                "vllm": self.fleet_config.vllm.label,
+                "ollama": self.fleet_config.ollama.label,
+            },
+            "configured": self.fleet_config.configured,
             "jobs": self.store.list_jobs(limit=10),
         }
         if include_fleet:
-            payload["fleet"] = self.get_snapshot(refresh=refresh_fleet).to_dict()
+            snap = self.get_snapshot(refresh=refresh_fleet)
+            payload["fleet"] = snap.to_dict()
+            payload["setup_required"] = len(snap.healthy_nodes()) == 0
         return payload
 
     def update_pricing_config(self, payload: dict[str, Any]) -> dict[str, Any]:

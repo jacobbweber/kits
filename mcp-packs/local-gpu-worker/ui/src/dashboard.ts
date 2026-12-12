@@ -91,6 +91,7 @@ interface RunRow {
 
 interface FleetNode {
   node_id: string;
+  display_label?: string;
   provider: string;
   base_url: string;
   healthy: boolean;
@@ -106,6 +107,8 @@ interface DashboardPayload {
   error?: string;
   window: string;
   state_dir?: string;
+  host_labels?: Record<string, string>;
+  setup_required?: boolean;
   pricing: PricingConfig;
   presets: Record<string, { label: string; input_per_1m_usd: number; output_per_1m_usd: number }>;
   summary: DashboardSummary;
@@ -237,20 +240,24 @@ function renderFleet(data: DashboardPayload): void {
   const fleet = data.fleet;
   const nodes = fleet?.nodes || [];
   if (!nodes.length) {
-    el("fleet-updated").textContent = "Fleet status unavailable";
-    host.innerHTML = `<div class="muted-text">Click Refresh to probe spark-0452 and nimopc live.</div>`;
+    el("fleet-updated").textContent = "No endpoints configured";
+    host.innerHTML = `<div class="muted-text">No endpoints configured. Run <code>install_plugin.py --setup</code> or configure <code>fleet.json</code>, then click Refresh.</div>`;
     return;
   }
   const activeJobs = (data.jobs || []).filter((j) => j.status === "queued" || j.status === "running").length;
   el("fleet-updated").textContent = `Probed ${fmtTime(fleet?.timestamp_utc || "")} · ${activeJobs} active async job${activeJobs === 1 ? "" : "s"}`;
-  host.innerHTML = nodes
+  const setupBanner = data.setup_required
+    ? `<div class="muted-text" style="grid-column:1/-1;">No endpoints responded. Run <code>python plugin/scripts/install_plugin.py --setup</code>, edit <code>fleet.json</code>, or set <code>GPU_WORKER_VLLM_URL</code> / <code>GPU_WORKER_OLLAMA_URL</code>.</div>`
+    : "";
+  host.innerHTML = setupBanner + nodes
     .map((n) => {
       const cls = n.healthy && n.state === "ready" ? "ok" : n.state === "swapping" ? "warn" : "err";
       const loaded = n.active_loaded_models.length ? n.active_loaded_models.join(", ") : n.error || "no active weights";
+      const label = n.display_label || n.node_id;
       return `
         <div class="fleet-node">
           <div class="fleet-node-top">
-            <span class="node-name">${esc(n.node_id)} <span class="muted-text">(${esc(n.provider)})</span></span>
+            <span class="node-name">${esc(label)} <span class="muted-text">(${esc(n.provider)})</span></span>
             <span class="pill ${cls}">${esc(n.state.toUpperCase())}</span>
           </div>
           <div class="fleet-meta">
@@ -315,7 +322,7 @@ function renderTimeseries(data: DashboardPayload): void {
       return `
         <g class="ts-bar" data-idx="${idx}">
           <rect x="${x.toFixed(1)}" y="${padT}" width="${barW.toFixed(1)}" height="${plotH}" fill="transparent" />
-          <rect x="${x.toFixed(1)}" y="${yIn.toFixed(1)}" width="${barW.toFixed(1)}" height="${inH.toFixed(1)}" rx="3" fill="var(--accent-spark)" opacity="0.88" />
+          <rect x="${x.toFixed(1)}" y="${yIn.toFixed(1)}" width="${barW.toFixed(1)}" height="${inH.toFixed(1)}" rx="3" fill="var(--accent-vllm)" opacity="0.88" />
           ${outH > 0 ? `<rect x="${x.toFixed(1)}" y="${yOut.toFixed(1)}" width="${barW.toFixed(1)}" height="${outH.toFixed(1)}" rx="2" fill="var(--ok-fg)" opacity="0.92" />` : ""}
           ${xLbl}
         </g>
@@ -360,6 +367,18 @@ function renderTimeseries(data: DashboardPayload): void {
 function renderHostChart(data: DashboardPayload): void {
   const host = el("host-chart");
   const rows = data.by_host || [];
+  const labels = data.host_labels || {};
+  const vllmLabel = labels.vllm || "vllm";
+  const ollamaLabel = labels.ollama || "ollama";
+  const sub = document.getElementById("host-share-sub");
+  if (sub) sub.textContent = `${vllmLabel} vs ${ollamaLabel}`;
+  const sel = document.getElementById("filter-host") as HTMLSelectElement | null;
+  if (sel) {
+    const vOpt = sel.querySelector('option[value="vllm"]');
+    const oOpt = sel.querySelector('option[value="ollama"]');
+    if (vOpt) vOpt.textContent = vllmLabel;
+    if (oOpt) oOpt.textContent = ollamaLabel;
+  }
   const maxTok = Math.max(1, ...rows.map((r) => r.tokens_offloaded + r.local_completion_tokens));
   if (!rows.length) {
     host.innerHTML = `<div class="empty-cell">No host metrics recorded yet.</div>`;
@@ -369,8 +388,8 @@ function renderHostChart(data: DashboardPayload): void {
     .map((r) => {
       const total = r.tokens_offloaded + r.local_completion_tokens;
       const pct = total > 0 ? Math.max(4, Math.round((total / maxTok) * 100)) : 0;
-      const cls = r.host === "spark" ? "spark" : r.host === "nimopc" ? "nimopc" : "other";
-      const label = r.host === "spark" ? "spark-0452" : r.host === "nimopc" ? "nimopc" : "other / unattributed";
+      const cls = r.host === "vllm" ? "vllm" : r.host === "ollama" ? "ollama" : "other";
+      const label = r.host === "vllm" ? vllmLabel : r.host === "ollama" ? ollamaLabel : "other / unattributed";
       return `
         <div class="bar-row">
           <div class="bar-row-head">
@@ -411,7 +430,7 @@ function renderToolChart(data: DashboardPayload): void {
             <span class="mono">${r.runs} runs · ${fmtNum(r.tokens_offloaded)} tok · ${fmtUsd(r.saved_usd)}</span>
           </div>
           <div class="bar-track">
-            <div class="bar-fill spark" style="width: ${pct}%"></div>
+            <div class="bar-fill vllm" style="width: ${pct}%"></div>
           </div>
         </div>
       `;
@@ -427,8 +446,8 @@ function renderRunsTable(data: DashboardPayload): void {
   const filtered = (data.recent_runs || []).filter((r) => {
     if (statusFilter === "ok" && !r.ok) return false;
     if (statusFilter === "err" && r.ok) return false;
-    if (hostFilter === "spark" && !r.worker_model.toLowerCase().includes("spark")) return false;
-    if (hostFilter === "nimopc" && !r.worker_model.toLowerCase().includes("nimopc")) return false;
+    if (hostFilter === "vllm" && !r.worker_model.toLowerCase().includes("vllm")) return false;
+    if (hostFilter === "ollama" && !r.worker_model.toLowerCase().includes("ollama")) return false;
     if (hostFilter === "multi" && !r.worker_model.includes("+")) return false;
     if (search) {
       const hay = `${r.tool} ${r.worker_model} ${r.judge_model} ${r.rigor}`.toLowerCase();

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Deterministic validator for sdlc-design-canvas outputs (.canvas and .html).
+Deterministic validator for design-canvas outputs (.canvas and .html).
 
 Checks Obsidian JSON Canvas 1.0 (.canvas):
   1. Strict JSON Canvas 1.0 schema, integer coordinates, positive dimensions, valid colors
@@ -956,7 +956,7 @@ def detect_format(path: Path, explicit: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Deterministically validate sdlc-design-canvas .canvas (JSON Canvas 1.0) and .html outputs."
+        description="Deterministically validate design-canvas .canvas (JSON Canvas 1.0) and .html outputs."
     )
     parser.add_argument("files", nargs="+", help="One or more .canvas or .html files to validate")
     parser.add_argument(

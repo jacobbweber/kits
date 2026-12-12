@@ -56,6 +56,6 @@ Inspect top-down before reading deep helper files:
 - **Name What Code Cannot Tell You:** Explicitly list **Tribal / Intent Unknowns** (business rules, external team agreements, undocumented prod constraints) that require human confirmation.
 
 ### 4. Render Compact X-Ray Report
-Format findings using [`references/xray-report-templates.md`](./references/xray-report-templates.md). End with **1–2 Recommended Next Moves** (e.g., *"Run `codebase-xray` in `trace <flow>` mode on the worker handler, or start your feature in `sdlc-architecture`"*).
+Format findings using [`references/xray-report-templates.md`](./references/xray-report-templates.md). End with **1–2 Recommended Next Moves** (e.g., *"Run `codebase-xray` in `trace <flow>` mode on the worker handler, or evaluate host invariants in `assess-architecture`"*).
 
 *(See [`examples/worked-scenarios.md`](./examples/worked-scenarios.md) for three complete brownfield walkthroughs.)*

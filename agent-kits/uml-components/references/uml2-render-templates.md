@@ -1,4 +1,4 @@
-# UML 2.5 Component Diagram Render Blueprints (`sdlc-uml-components`)
+# UML 2.5 Component Diagram Render Blueprints (`uml-components`)
 
 Read this reference during **Step 5** to render clean, verified output in `svg-html` *(default)*, `plantuml`, or `markdown`.
 

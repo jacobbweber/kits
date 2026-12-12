@@ -1,4 +1,4 @@
-# Inline SVG Iconography, Lollipop/Socket Geometry & Layout Spec (`sdlc-uml-components`)
+# Inline SVG Iconography, Lollipop/Socket Geometry & Layout Spec (`uml-components`)
 
 Read this reference during **Step 5** whenever rendering `svg-html`. All SVG iconography is 100% inline (zero external CDNs, zero raster images, crisp at any zoom).
 

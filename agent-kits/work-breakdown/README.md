@@ -4,12 +4,12 @@ A portable agent skill, template pack, and prompt set for breaking down and deli
 
 ---
 
-## Why This Exists (And When to Use It vs. `sdlc-skill-framework`)
+## Why This Exists (And When to Use It vs. `sdlc-craft-kit`)
 
 | Environment | Best Fit | Why |
 | :--- | :--- | :--- |
 | **Existing Enterprise Repo / Shared Authority** *(learning the codebase, leads/security own sign-off, partial docs/prototypes exist, ticket-driven PRs)* | **`work-breakdown`** *(this kit)* | Inspects code *first*, separates `Confirmed Fact` / `Proposed` / `Unknown`, cites reference implementations and their limits, spawns bounded **Spikes** for blockers, refines **1 ticket Just-In-Time**, and hard-stops after implementing 1 ticket. |
-| **Greenfield App / Solo Full-System Ownership** *(building a brand-new service or owning all boundaries end-to-end)* | **`sdlc-skill-framework`** | Walks Stages 0–7 (`vision.md` → `product.md` → `architecture.md` → `Stage 4 Hardening` → `src/` → `tests/` → `operations-runbook.md`) when you have authority to lock every boundary upfront. |
+| **Greenfield App / Solo Full-System Ownership** *(building a brand-new service or owning all boundaries end-to-end)* | **`sdlc-craft-kit`** | Walks user-driven craft skills (`frame-product` → `assess-architecture` → `slice-work` → `harden-slice` → `build-and-verify`) when you have authority to shape and ship slices directly. |
 | **Auditing Someone Else's Spec Draft** | **`feature-fit-review`** | Checks an already-written feature draft against live code, repo rules, and external platform limits before cutting tickets. |
 | **Unfamiliar Repo Onboarding** | **`codebase-xray`** | Maps C4 architecture, doc-vs-code drift, and modification risk zones completely read-only before planning work. |
 

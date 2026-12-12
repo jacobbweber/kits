@@ -1,4 +1,4 @@
-# UML 2.5 Lollipop, Socket & Gray-Area Notation (`sdlc-uml-components`)
+# UML 2.5 Lollipop, Socket & Gray-Area Notation (`uml-components`)
 
 Read this reference during **Steps 1–4** to enforce authentic UML 2.5 component semantics while surfacing the operational gray-area realities that classic diagrams hide.
 

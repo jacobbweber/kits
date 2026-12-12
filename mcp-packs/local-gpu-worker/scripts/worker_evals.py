@@ -123,12 +123,12 @@ def run_eval_suite(
         cases = [c for c in cases if case_filter.strip() in str(c.get("id"))]
 
     coord = GpuWorkerCoordinator() if live_gpu else None
-    before_spark_loaded: list[str] = []
+    before_vllm_loaded: list[str] = []
     if coord is not None:
         st0 = coord.fleet_status(refresh=True)["fleet"]
         for n in st0["nodes"]:
-            if n["node_id"] == "spark":
-                before_spark_loaded = list(n["active_loaded_models"])
+            if n["node_id"] == "vllm":
+                before_vllm_loaded = list(n["active_loaded_models"])
 
     results: list[dict[str, Any]] = []
     t_suite = time.monotonic()
@@ -309,17 +309,17 @@ def run_eval_suite(
                 nodes_used = set(bm.get("nodes_utilized") or [])
 
                 after_st = coord.fleet_status(refresh=True)["fleet"]
-                after_spark_loaded: list[str] = []
-                after_nimo_loaded: list[str] = []
+                after_vllm_loaded: list[str] = []
+                after_ollama_loaded: list[str] = []
                 for n in after_st["nodes"]:
-                    if n["node_id"] == "spark":
-                        after_spark_loaded = list(n["active_loaded_models"])
-                    elif n["node_id"] == "nimopc":
-                        after_nimo_loaded = list(n["active_loaded_models"])
+                    if n["node_id"] == "vllm":
+                        after_vllm_loaded = list(n["active_loaded_models"])
+                    elif n["node_id"] == "ollama":
+                        after_ollama_loaded = list(n["active_loaded_models"])
 
-                zero_spark_swap = (before_spark_loaded == after_spark_loaded)
+                zero_vllm_swap = (before_vllm_loaded == after_vllm_loaded)
                 both_nodes = len(nodes_used) >= 2
-                ok = vis_ok and bool(bm.get("ok")) and both_nodes and zero_spark_swap
+                ok = vis_ok and bool(bm.get("ok")) and both_nodes and zero_vllm_swap
                 results.append(
                     {
                         "id": cid,
@@ -328,7 +328,7 @@ def run_eval_suite(
                         "worker": vis.get("model_used", ""),
                         "judge": ",".join(sorted(nodes_used)),
                         "repairs": 0,
-                        "details": f"vision_red_blue={vis_ok}, dual_nodes={both_nodes}, zero_spark_swap={zero_spark_swap}, nimo_resident={after_nimo_loaded}",
+                        "details": f"vision_red_blue={vis_ok}, dual_nodes={both_nodes}, zero_vllm_swap={zero_vllm_swap}, ollama_resident={after_ollama_loaded}",
                     }
                 )
 
@@ -358,7 +358,7 @@ def _write_markdown_report(dest: Path, summary: dict[str, Any]) -> None:
     rows = [
         f"# `local-gpu-worker` v2.0 — Golden Evaluation Benchmark Report\n",
         f"- **Timestamp (UTC):** `{summary['timestamp_utc']}`",
-        f"- **Mode:** `{'Live Dual-GPU Fleet (spark-0452 + nimopc)' if summary['live_gpu'] else 'Offline Deterministic'}`",
+        f"- **Mode:** `{'Live Dual-GPU Fleet (vLLM + Ollama)' if summary['live_gpu'] else 'Offline Deterministic'}`",
         f"- **Overall Score:** **`{summary['passed']} / {summary['total']}` (`{summary['pass_rate_pct']}%`)**",
         f"- **Total Suite Wall Time:** `{round(summary['total_elapsed_ms'] / 1000.0, 2)}s`\n",
         "## Case-by-Case Scorecard\n",

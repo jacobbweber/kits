@@ -15,7 +15,7 @@
           <h1>GPU Fleet Usage &amp; Savings</h1>
           <span id="state-dir-pill" class="pill muted" title="Telemetry persistence directory">telemetry</span>
         </div>
-        <p id="subtitle" class="subtitle">Offload metrics across spark-0452 (vLLM) and nimopc (Ollama ROCm)</p>
+        <p id="subtitle" class="subtitle">Offload metrics across configured vLLM and Ollama endpoints</p>
       </div>
       <div class="controls">
         <div class="segmented" role="group" aria-label="Time window">
@@ -113,7 +113,7 @@
       <article class="card chart-card">
         <div class="section-head">
           <h2>GPU Host Share</h2>
-          <span class="muted-text">spark-0452 vs nimopc</span>
+          <span id="host-share-sub" class="muted-text">vLLM vs Ollama</span>
         </div>
         <div id="host-chart" class="chart-host"></div>
       </article>
@@ -137,8 +137,8 @@
           <input id="filter-search" type="search" placeholder="Filter tool or model..." aria-label="Filter runs" />
           <select id="filter-host" aria-label="Filter by host">
             <option value="all">All Hosts</option>
-            <option value="spark">spark-0452</option>
-            <option value="nimopc">nimopc</option>
+            <option value="vllm">vLLM</option>
+            <option value="ollama">Ollama</option>
             <option value="multi">Dual-GPU</option>
           </select>
           <select id="filter-status" aria-label="Filter by outcome">

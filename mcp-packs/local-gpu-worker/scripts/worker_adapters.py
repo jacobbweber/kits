@@ -25,6 +25,8 @@ from typing import Any, Callable
 from worker_models import (
     AsyncJobRecord,
     FileSlice,
+    FleetConfig,
+    FleetNodeConfig,
     FleetSnapshot,
     InferenceRequest,
     InferenceResult,
@@ -33,24 +35,128 @@ from worker_models import (
 )
 from worker_policy import classify_model_capability, normalize_pricing_config, validate_verify_command
 
-DEFAULT_SPARK_URLS = (
-    os.environ.get("SPARK_VLLM_URL", "").strip(),
-    "http://192.168.1.218:8099",
-    "http://100.108.68.79:8099",
-    "http://127.0.0.1:8099",
-)
-DEFAULT_NIMO_URLS = (
-    os.environ.get("NIMO_OLLAMA_URL", "").strip(),
-    "http://192.168.1.29:11434",
-    "http://100.64.136.35:11434",
-    "http://127.0.0.1:11434",
-)
+DEFAULT_VLLM_URLS = ("http://127.0.0.1:8099",)
+DEFAULT_OLLAMA_URLS = ("http://127.0.0.1:11434",)
 
 _LOG_ERROR_RE = re.compile(
     r"\b(error|exception|traceback|fatal|failed|failure|panic|critical|accessed none|ensure condition)\b",
     flags=re.IGNORECASE,
 )
 _OLLAMA_SHOW_CACHE: dict[tuple[str, str], tuple[list[str], int]] = {}
+
+
+def _parse_url_list(raw: Any) -> tuple[str, ...]:
+    if isinstance(raw, str):
+        parts = [p.strip().rstrip("/") for p in raw.split(",") if p.strip()]
+    elif isinstance(raw, (list, tuple)):
+        parts = [str(p).strip().rstrip("/") for p in raw if str(p).strip()]
+    else:
+        parts = []
+    return tuple(dict.fromkeys(parts))
+
+
+def load_fleet_config(state_dir: Path | None = None) -> FleetConfig:
+    """Load fleet endpoint config from `GPU_WORKER_FLEET_CONFIG`, `<state_dir>/fleet.json`, and env overrides."""
+    env_cfg_path = os.environ.get("GPU_WORKER_FLEET_CONFIG", "").strip()
+    cfg_path: Path | None = None
+    if env_cfg_path:
+        cfg_path = Path(env_cfg_path).expanduser().resolve()
+    elif state_dir is not None and (state_dir.expanduser().resolve() / "fleet.json").is_file():
+        cfg_path = state_dir.expanduser().resolve() / "fleet.json"
+    else:
+        env_state = os.environ.get("GPU_WORKER_STATE_DIR", "").strip()
+        if env_state and (Path(env_state).expanduser().resolve() / "fleet.json").is_file():
+            cfg_path = Path(env_state).expanduser().resolve() / "fleet.json"
+        else:
+            pack_fallback = Path(__file__).resolve().parent.parent / ".state" / "fleet.json"
+            if pack_fallback.is_file():
+                cfg_path = pack_fallback
+
+    raw_doc: dict[str, Any] = {}
+    loaded_from_file = False
+    if cfg_path is not None and cfg_path.is_file():
+        try:
+            parsed = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                raw_doc = parsed
+                loaded_from_file = True
+        except Exception:  # noqa: BLE001
+            raw_doc = {}
+
+    def _build_node(
+        key: str,
+        *,
+        default_label: str,
+        default_urls: tuple[str, ...],
+        default_concurrency: int,
+        default_swap: bool,
+        env_prefix: str,
+    ) -> tuple[FleetNodeConfig, bool]:
+        sec = raw_doc.get(key) if isinstance(raw_doc.get(key), dict) else {}
+        enabled = bool(sec.get("enabled", True))
+        label = str(sec.get("label") or default_label).strip() or default_label
+        urls = _parse_url_list(sec.get("urls")) or default_urls
+        try:
+            concurrency = max(1, min(int(sec.get("concurrency", default_concurrency)), 8))
+        except (TypeError, ValueError):
+            concurrency = default_concurrency
+        anchor = str(sec.get("anchor_model") or "").strip()
+        supports_swap = bool(sec.get("supports_swap", default_swap))
+
+        env_url_raw = os.environ.get(f"{env_prefix}_URL", "").strip()
+        env_set = False
+        if env_url_raw:
+            env_set = True
+            if env_url_raw.lower() in ("off", "none", "disabled", "false", "0"):
+                enabled = False
+                urls = ()
+            else:
+                enabled = True
+                urls = _parse_url_list(env_url_raw)
+        if env_lbl := os.environ.get(f"{env_prefix}_LABEL", "").strip():
+            label = env_lbl
+        if env_conc := os.environ.get(f"{env_prefix}_CONCURRENCY", "").strip():
+            try:
+                concurrency = max(1, min(int(env_conc), 8))
+            except ValueError:
+                pass
+        if env_anchor := os.environ.get(f"{env_prefix}_ANCHOR_MODEL", "").strip():
+            anchor = env_anchor
+
+        return (
+            FleetNodeConfig(
+                enabled=enabled,
+                label=label,
+                urls=urls,
+                concurrency=concurrency,
+                anchor_model=anchor,
+                supports_swap=supports_swap,
+            ),
+            env_set,
+        )
+
+    vllm_cfg, vllm_env = _build_node(
+        "vllm",
+        default_label="vllm",
+        default_urls=DEFAULT_VLLM_URLS,
+        default_concurrency=2,
+        default_swap=True,
+        env_prefix="GPU_WORKER_VLLM",
+    )
+    ollama_cfg, ollama_env = _build_node(
+        "ollama",
+        default_label="ollama",
+        default_urls=DEFAULT_OLLAMA_URLS,
+        default_concurrency=1,
+        default_swap=False,
+        env_prefix="GPU_WORKER_OLLAMA",
+    )
+    return FleetConfig(
+        vllm=vllm_cfg,
+        ollama=ollama_cfg,
+        config_path=str(cfg_path) if cfg_path is not None else "",
+        configured=loaded_from_file or vllm_env or ollama_env,
+    )
 
 
 def _utc_now() -> str:
@@ -74,46 +180,74 @@ def _http_json(
         return json.loads(raw) if raw.strip() else {}
 
 
-class SparkVllmAdapter:
-    """Adapter for `spark-0452` `vllm-gateway` (`:8099`, `--max-num-seqs 2`, `SWAP_TIMEOUT_S=900`)."""
+class VllmAdapter:
+    """Adapter for an OpenAI-compatible vLLM / vLLM gateway endpoint (supports optional `/health` model swap)."""
 
-    def __init__(self, candidate_urls: tuple[str, ...] = DEFAULT_SPARK_URLS) -> None:
+    def __init__(
+        self,
+        candidate_urls: tuple[str, ...] = DEFAULT_VLLM_URLS,
+        *,
+        display_label: str = "vllm",
+        concurrency_limit: int = 2,
+        enabled: bool = True,
+    ) -> None:
         self.candidate_urls = tuple(dict.fromkeys(u.rstrip("/") for u in candidate_urls if u))
+        self.display_label = display_label.strip() or "vllm"
+        self.concurrency_limit = max(1, int(concurrency_limit))
+        self.enabled = enabled
 
     def probe(self, timeout: float = 2.5) -> NodeStatus:
+        if not self.enabled:
+            return NodeStatus(
+                node_id="vllm",
+                display_label=self.display_label,
+                provider="vllm",
+                base_url="",
+                healthy=False,
+                state="offline",
+                concurrency_limit=self.concurrency_limit,
+                error="vLLM endpoint disabled in fleet config",
+            )
         last_err = "No candidate URLs configured"
         for base in self.candidate_urls:
             try:
-                health = _http_json(f"{base}/health", timeout=timeout)
+                health: dict[str, Any] = {}
+                try:
+                    health = _http_json(f"{base}/health", timeout=timeout)
+                except Exception:  # noqa: BLE001
+                    health = {}
                 cat = _http_json(f"{base}/v1/models", timeout=timeout)
-                up_ok = bool(health.get("upstream_healthy", False))
+                up_ok = bool(health.get("upstream_healthy", True))
                 loaded_id = str(health.get("loaded_model") or "")
                 caps: list[ModelCapability] = []
-                for item in cat.get("data") or []:
+                items = cat.get("data") or []
+                for idx, item in enumerate(items):
                     mid = str(item.get("id") or "")
                     if not mid:
                         continue
-                    is_loaded = bool(item.get("loaded")) or (mid == loaded_id and bool(loaded_id))
+                    has_loaded_flag = "loaded" in item or bool(loaded_id)
+                    is_loaded = bool(item.get("loaded")) or (mid == loaded_id and bool(loaded_id)) or (not has_loaded_flag and idx == 0)
                     caps.append(
                         classify_model_capability(
-                            node_id="spark",
+                            node_id="vllm",
                             provider="vllm",
                             model_id=mid,
                             loaded=is_loaded,
                             description=str(item.get("description") or ""),
-                            max_context=int(item.get("max_model_len") or 262144),
+                            max_context=int(item.get("max_model_len") or 0),
                         )
                     )
                 active = tuple(m.model_id for m in caps if m.loaded)
                 is_ready = up_ok and len(active) > 0
                 node_state = "ready" if is_ready else ("swapping" if health.get("status") == "ok" else "offline")
                 return NodeStatus(
-                    node_id="spark",
+                    node_id="vllm",
+                    display_label=self.display_label,
                     provider="vllm",
                     base_url=base,
                     healthy=is_ready,
                     state=node_state,
-                    concurrency_limit=2,
+                    concurrency_limit=self.concurrency_limit,
                     active_loaded_models=active,
                     models=tuple(caps),
                     error="" if is_ready else "vLLM upstream is mid-swap or warming up",
@@ -121,12 +255,13 @@ class SparkVllmAdapter:
             except Exception as exc:  # noqa: BLE001
                 last_err = f"{base}: {exc}"
         return NodeStatus(
-            node_id="spark",
+            node_id="vllm",
+            display_label=self.display_label,
             provider="vllm",
             base_url=self.candidate_urls[0] if self.candidate_urls else "",
             healthy=False,
             state="offline",
-            concurrency_limit=2,
+            concurrency_limit=self.concurrency_limit,
             error=last_err,
         )
 
@@ -168,7 +303,7 @@ class SparkVllmAdapter:
                 content = reasoning
             return InferenceResult(
                 ok=True,
-                node_id="spark",
+                node_id="vllm",
                 model_id=model_id,
                 content=content,
                 reasoning=reasoning,
@@ -187,7 +322,7 @@ class SparkVllmAdapter:
                 pass
             return InferenceResult(
                 ok=False,
-                node_id="spark",
+                node_id="vllm",
                 model_id=model_id,
                 elapsed_ms=int((time.monotonic() - t0) * 1000),
                 error=f"HTTP {exc.code}: {raw_err[:700]}",
@@ -195,7 +330,7 @@ class SparkVllmAdapter:
         except Exception as exc:  # noqa: BLE001
             return InferenceResult(
                 ok=False,
-                node_id="spark",
+                node_id="vllm",
                 model_id=model_id,
                 elapsed_ms=int((time.monotonic() - t0) * 1000),
                 error=str(exc),
@@ -210,7 +345,7 @@ class SparkVllmAdapter:
         poll_interval: float = 3.0,
         on_stage: Callable[[str], None] | None = None,
     ) -> InferenceResult:
-        """Forgiving 6-15 minute swap handler matching `vllm-gateway` `SWAP_TIMEOUT_S=900`."""
+        """Forgiving 6-15 minute swap handler for vLLM gateway hot-swap endpoints."""
         t0 = time.monotonic()
         deadline = t0 + max(60, timeout_seconds)
         if on_stage:
@@ -254,18 +389,28 @@ class SparkVllmAdapter:
 
         return InferenceResult(
             ok=False,
-            node_id="spark",
+            node_id="vllm",
             model_id=model_id,
             elapsed_ms=int((time.monotonic() - t0) * 1000),
             error=f"Swap to {model_id} did not become healthy within {timeout_seconds}s ({res.error})",
         )
 
 
-class NimoOllamaAdapter:
-    """Adapter for `nimopc` Ollama ROCm (`:11434`, `MAX_LOADED_MODELS=1`, `NUM_PARALLEL=1`, `keep_alive=24h`)."""
+class OllamaAdapter:
+    """Adapter for an Ollama endpoint (`:11434`, `/api/tags`, `/api/ps`, `/api/chat`)."""
 
-    def __init__(self, candidate_urls: tuple[str, ...] = DEFAULT_NIMO_URLS) -> None:
+    def __init__(
+        self,
+        candidate_urls: tuple[str, ...] = DEFAULT_OLLAMA_URLS,
+        *,
+        display_label: str = "ollama",
+        concurrency_limit: int = 1,
+        enabled: bool = True,
+    ) -> None:
         self.candidate_urls = tuple(dict.fromkeys(u.rstrip("/") for u in candidate_urls if u))
+        self.display_label = display_label.strip() or "ollama"
+        self.concurrency_limit = max(1, int(concurrency_limit))
+        self.enabled = enabled
 
     def _get_model_caps(self, base: str, model_id: str, timeout: float = 2.5) -> tuple[list[str], int]:
         cache_key = (base, model_id)
@@ -286,6 +431,17 @@ class NimoOllamaAdapter:
             return [], 0
 
     def probe(self, timeout: float = 2.5) -> NodeStatus:
+        if not self.enabled:
+            return NodeStatus(
+                node_id="ollama",
+                display_label=self.display_label,
+                provider="ollama",
+                base_url="",
+                healthy=False,
+                state="offline",
+                concurrency_limit=self.concurrency_limit,
+                error="Ollama endpoint disabled in fleet config",
+            )
         last_err = "No candidate URLs configured"
         for base in self.candidate_urls:
             try:
@@ -301,7 +457,7 @@ class NimoOllamaAdapter:
                     size_gb = round(float(m.get("size") or 0) / (1024**3), 1)
                     caps.append(
                         classify_model_capability(
-                            node_id="nimopc",
+                            node_id="ollama",
                             provider="ollama",
                             model_id=mid,
                             loaded=(mid in loaded_names),
@@ -312,24 +468,26 @@ class NimoOllamaAdapter:
                     )
                 is_ready = len(caps) > 0
                 return NodeStatus(
-                    node_id="nimopc",
+                    node_id="ollama",
+                    display_label=self.display_label,
                     provider="ollama",
                     base_url=base,
                     healthy=is_ready,
                     state="ready" if is_ready else "offline",
-                    concurrency_limit=1,
+                    concurrency_limit=self.concurrency_limit,
                     active_loaded_models=tuple(sorted(loaded_names)),
                     models=tuple(caps),
                 )
             except Exception as exc:  # noqa: BLE001
                 last_err = f"{base}: {exc}"
         return NodeStatus(
-            node_id="nimopc",
+            node_id="ollama",
+            display_label=self.display_label,
             provider="ollama",
             base_url=self.candidate_urls[0] if self.candidate_urls else "",
             healthy=False,
             state="offline",
-            concurrency_limit=1,
+            concurrency_limit=self.concurrency_limit,
             error=last_err,
         )
 
@@ -366,7 +524,7 @@ class NimoOllamaAdapter:
             msg = resp.get("message") or {}
             return InferenceResult(
                 ok=True,
-                node_id="nimopc",
+                node_id="ollama",
                 model_id=model_id,
                 content=str(msg.get("content") or ""),
                 reasoning=str(msg.get("thinking") or ""),
@@ -378,7 +536,7 @@ class NimoOllamaAdapter:
             detail = exc.read().decode("utf-8", errors="replace")[:500]
             return InferenceResult(
                 ok=False,
-                node_id="nimopc",
+                node_id="ollama",
                 model_id=model_id,
                 elapsed_ms=int((time.monotonic() - t0) * 1000),
                 error=f"HTTP {exc.code}: {detail}",
@@ -386,7 +544,7 @@ class NimoOllamaAdapter:
         except Exception as exc:  # noqa: BLE001
             return InferenceResult(
                 ok=False,
-                node_id="nimopc",
+                node_id="ollama",
                 model_id=model_id,
                 elapsed_ms=int((time.monotonic() - t0) * 1000),
                 error=str(exc),
@@ -829,5 +987,10 @@ class StateStoreAdapter:
             return False
 
 
-def probe_fleet(spark: SparkVllmAdapter, nimo: NimoOllamaAdapter) -> FleetSnapshot:
-    return FleetSnapshot(nodes=(spark.probe(), nimo.probe()), timestamp_utc=_utc_now())
+def probe_fleet(vllm: VllmAdapter | None, ollama: OllamaAdapter | None) -> FleetSnapshot:
+    nodes: list[NodeStatus] = []
+    if vllm is not None and vllm.enabled:
+        nodes.append(vllm.probe())
+    if ollama is not None and ollama.enabled:
+        nodes.append(ollama.probe())
+    return FleetSnapshot(nodes=tuple(nodes), timestamp_utc=_utc_now())

@@ -48,21 +48,21 @@ from worker_policy import (  # noqa: E402
 
 def _make_snapshot(
     *,
-    spark_state: str = "ready",
-    nimo_loaded: tuple[str, ...] = ("qwen4:latest",),
-    include_spark: bool = True,
+    vllm_state: str = "ready",
+    ollama_loaded: tuple[str, ...] = ("qwen4:latest",),
+    include_vllm: bool = True,
 ) -> FleetSnapshot:
-    spark_models = (
+    vllm_models = (
         classify_model_capability(
-            node_id="spark",
+            node_id="vllm",
             provider="vllm",
             model_id="nemotron-3.5-lightning",
-            loaded=(spark_state == "ready"),
+            loaded=(vllm_state == "ready"),
             description="Nemotron Lightning NVFP4",
             max_context=262144,
         ),
         classify_model_capability(
-            node_id="spark",
+            node_id="vllm",
             provider="vllm",
             model_id="qwen4-35b-a3b",
             loaded=False,
@@ -70,48 +70,50 @@ def _make_snapshot(
             max_context=262144,
         ),
     )
-    nimo_models = (
+    ollama_models = (
         classify_model_capability(
-            node_id="nimopc",
+            node_id="ollama",
             provider="ollama",
             model_id="qwen4:latest",
-            loaded=("qwen4:latest" in nimo_loaded),
+            loaded=("qwen4:latest" in ollama_loaded),
             raw_capabilities=["completion", "vision", "tools", "thinking"],
             max_context=131072,
         ),
         classify_model_capability(
-            node_id="nimopc",
+            node_id="ollama",
             provider="ollama",
             model_id="qwen3-coder:latest",
-            loaded=("qwen3-coder:latest" in nimo_loaded),
+            loaded=("qwen3-coder:latest" in ollama_loaded),
             raw_capabilities=["completion", "tools"],
             max_context=65536,
         ),
     )
     nodes = []
-    if include_spark:
+    if include_vllm:
         nodes.append(
             NodeStatus(
-                node_id="spark",
+                node_id="vllm",
+                display_label="vllm-primary",
                 provider="vllm",
-                base_url="http://192.168.1.218:8099",
-                healthy=(spark_state == "ready"),
-                state=spark_state,
+                base_url="http://127.0.0.1:8099",
+                healthy=(vllm_state == "ready"),
+                state=vllm_state,
                 concurrency_limit=2,
-                active_loaded_models=("nemotron-3.5-lightning",) if spark_state == "ready" else (),
-                models=spark_models,
+                active_loaded_models=("nemotron-3.5-lightning",) if vllm_state == "ready" else (),
+                models=vllm_models,
             )
         )
     nodes.append(
         NodeStatus(
-            node_id="nimopc",
+            node_id="ollama",
+            display_label="ollama-secondary",
             provider="ollama",
-            base_url="http://192.168.1.29:11434",
+            base_url="http://127.0.0.1:11434",
             healthy=True,
             state="ready",
             concurrency_limit=1,
-            active_loaded_models=nimo_loaded,
-            models=nimo_models,
+            active_loaded_models=ollama_loaded,
+            models=ollama_models,
         )
     )
     return FleetSnapshot(nodes=tuple(nodes), timestamp_utc="2026-12-07T01:00:00Z")
@@ -121,6 +123,8 @@ class FakeNodeAdapter:
     def __init__(self, node_id: str, status: NodeStatus, responses: list[str | InferenceResult]) -> None:
         self.node_id = node_id
         self.status = status
+        self.enabled = True
+        self.concurrency_limit = status.concurrency_limit
         self.responses = list(responses)
         self.calls: list[tuple[str, InferenceRequest]] = []
 
@@ -141,27 +145,27 @@ class FakeNodeAdapter:
 
 
 class TestRoutingAndPolicy(unittest.TestCase):
-    def test_01_fast_prefers_loaded_spark_nemotron(self) -> None:
+    def test_01_fast_prefers_loaded_vllm_nemotron(self) -> None:
         snap = _make_snapshot()
         r = select_route(snap, profile="fast", allow_swap=False)
-        self.assertEqual((r.node_id, r.model_id), ("spark", "nemotron-3.5-lightning"))
+        self.assertEqual((r.node_id, r.model_id), ("vllm", "nemotron-3.5-lightning"))
         self.assertFalse(r.will_swap_weights)
 
-    def test_02_reasoning_prefers_resident_nimopc_qwen4(self) -> None:
-        snap = _make_snapshot(nimo_loaded=("qwen4:latest",))
+    def test_02_reasoning_prefers_resident_ollama_qwen4(self) -> None:
+        snap = _make_snapshot(ollama_loaded=("qwen4:latest",))
         r = select_route(snap, profile="reasoning", thinking="on", allow_swap=False)
-        self.assertEqual((r.node_id, r.model_id), ("nimopc", "qwen4:latest"))
+        self.assertEqual((r.node_id, r.model_id), ("ollama", "qwen4:latest"))
         self.assertTrue(r.enable_thinking)
 
-    def test_03_nimopc_residency_prevents_qwen3_coder_evicting_qwen4(self) -> None:
-        snap = _make_snapshot(include_spark=False, nimo_loaded=("qwen4:latest",))
+    def test_03_ollama_residency_prevents_qwen3_coder_evicting_qwen4(self) -> None:
+        snap = _make_snapshot(include_vllm=False, ollama_loaded=("qwen4:latest",))
         r = select_route(snap, profile="code", allow_swap=False)
         self.assertEqual(r.model_id, "qwen4:latest")
 
-    def test_04_mid_swap_spark_fails_over_cleanly_to_nimopc(self) -> None:
-        snap = _make_snapshot(spark_state="swapping")
+    def test_04_mid_swap_vllm_fails_over_cleanly_to_ollama(self) -> None:
+        snap = _make_snapshot(vllm_state="swapping")
         r = select_route(snap, profile="fast", allow_swap=False)
-        self.assertEqual(r.node_id, "nimopc")
+        self.assertEqual(r.node_id, "ollama")
 
     def test_05_explicit_unloaded_vllm_refuses_without_allow_swap(self) -> None:
         snap = _make_snapshot()
@@ -174,21 +178,21 @@ class TestRoutingAndPolicy(unittest.TestCase):
         j_route = select_cross_family_judge_route(snap, w_route)
         self.assertIsNotNone(j_route)
         assert j_route is not None
-        self.assertEqual((w_route.node_id, j_route.node_id), ("nimopc", "spark"))
+        self.assertEqual((w_route.node_id, j_route.node_id), ("ollama", "vllm"))
         self.assertEqual(j_route.model_id, "nemotron-3.5-lightning")
 
     def test_07_single_node_judge_refuses_evicting_resident_ollama(self) -> None:
-        snap = _make_snapshot(include_spark=False, nimo_loaded=("qwen4:latest",))
+        snap = _make_snapshot(include_vllm=False, ollama_loaded=("qwen4:latest",))
         w_route = select_route(snap, profile="reasoning")
         j_route = select_cross_family_judge_route(snap, w_route)
         self.assertIsNone(j_route)
 
-    def test_08_dual_pool_keeps_qwen4_anchor_on_nimopc(self) -> None:
-        snap = _make_snapshot(nimo_loaded=())
-        routes = select_dual_pool_routes(snap)
+    def test_08_dual_pool_keeps_anchor_model_on_ollama(self) -> None:
+        snap = _make_snapshot(ollama_loaded=())
+        routes = select_dual_pool_routes(snap, ollama_anchor_model="qwen4:latest")
         by_node = {r.node_id: r.model_id for r in routes}
-        self.assertEqual(by_node["spark"], "nemotron-3.5-lightning")
-        self.assertEqual(by_node["nimopc"], "qwen4:latest")
+        self.assertEqual(by_node["vllm"], "nemotron-3.5-lightning")
+        self.assertEqual(by_node["ollama"], "qwen4:latest")
 
     def test_09_balanced_json_scanner_handles_escaped_braces_and_prose(self) -> None:
         txt = '<think>plan</think>Here is output:\n```json\n{"msg": "brace } inside string", "n": 2}\n```\nDone!'
@@ -284,9 +288,9 @@ class TestGroundingVerifierAndDiffs(unittest.TestCase):
 class TestStateMachineAndCoordinator(unittest.TestCase):
     def test_18_fast_rigor_single_pass_brief(self) -> None:
         snap = _make_snapshot()
-        spark = FakeNodeAdapter("spark", snap.nodes[0], ["- `a.py:L1` defines `X = 1`"])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], ["- `a.py:L1` defines `X = 1`"])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], [])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "a.py"
             p.write_text("X = 1\n", encoding="utf-8")
@@ -328,9 +332,9 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
                 ],
             }
         )
-        spark = FakeNodeAdapter("spark", snap.nodes[0], ['{"verdict": "PASS", "false_positive_indices": [], "critique": ""}'])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [bad_resp, good_resp])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], ['{"verdict": "PASS", "false_positive_indices": [], "critique": ""}'])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], [bad_resp, good_resp])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "cap.py"
             p.write_text("def nxt(items, idx):\n    return items[idx + 1]\n", encoding="utf-8")
@@ -349,9 +353,9 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
                 "citations": [{"claim": "div by zero", "file": "long.py", "line": 30, "quote": quote_at_30}],
             }
         )
-        spark = FakeNodeAdapter("spark", snap.nodes[0], [good_json, good_json])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], [good_json, good_json])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], [])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "long.py"
             lines = [f"x_{i} = {i}" for i in range(1, 40)]
@@ -395,9 +399,9 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         )
         judge_reject = '{"verdict": "REJECT", "false_positive_indices": [0], "critique": "Line 2 is inside `with lock:`."}'
         judge_pass = '{"verdict": "PASS", "false_positive_indices": [], "critique": ""}'
-        spark = FakeNodeAdapter("spark", snap.nodes[0], [judge_reject, judge_pass])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [first_worker, second_worker])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], [judge_reject, judge_pass])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], [first_worker, second_worker])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "safe.py"
             p.write_text("def inc(lock):\n    with lock: count += 1\n", encoding="utf-8")
@@ -417,11 +421,11 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
                 "next_concrete_action": "Increase TIMEOUT_SEC to 30",
             }
         )
-        spark_err = InferenceResult(ok=False, node_id="spark", model_id="nemotron-3.5-lightning", error="HTTP 503 mid-swap")
-        # Disable fallback route hitting nimo on judge by returning error on spark
-        spark = FakeNodeAdapter("spark", snap.nodes[0], [spark_err])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [valid_ooda])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm_err = InferenceResult(ok=False, node_id="vllm", model_id="nemotron-3.5-lightning", error="HTTP 503 mid-swap")
+        # Disable fallback route hitting ollama on judge by returning error on vllm
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], [vllm_err])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], [valid_ooda])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "cfg.py"
             p.write_text("TIMEOUT_SEC = 5\n", encoding="utf-8")
@@ -431,9 +435,9 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
 
     def test_23_budget_exhaustion_returns_honest_partial(self) -> None:
         snap = _make_snapshot()
-        spark = FakeNodeAdapter("spark", snap.nodes[0], [])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], ["not json 1", "not json 2", "not json 3", "not json 4"])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], [])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], ["not json 1", "not json 2", "not json 3", "not json 4"])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         res = coord.reason(problem="Explain X", mode="algorithm", rigor="verified")
         self.assertFalse(res["ok"])
         self.assertEqual(res["workflow_trace"]["terminal_status"], "HONEST_PARTIAL")
@@ -442,9 +446,9 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         snap = _make_snapshot()
         bad_code = "```python\ndef oops(:\n    pass\n```"
         good_code = "```python\ndef ok_fn() -> int:\n    return 7\n```"
-        spark = FakeNodeAdapter("spark", snap.nodes[0], [bad_code, good_code])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [bad_code, good_code])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], [bad_code, good_code])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], [bad_code, good_code])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         with tempfile.TemporaryDirectory() as tmp:
             tfile = Path(tmp) / "svc.py"
             tfile.write_text("# existing\n", encoding="utf-8")
@@ -485,26 +489,26 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
                 ],
             }
         )
-        spark = FakeNodeAdapter("spark", snap.nodes[0], ['{"verdict": "PASS", "false_positive_indices": [], "critique": ""}'])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [w_json])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], ['{"verdict": "PASS", "false_positive_indices": [], "critique": ""}'])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], [w_json])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         res = coord.review_diff(raw_diff_override=diff_txt, rigor="judged")
         self.assertTrue(res["ok"], res)
         self.assertEqual(res["data"]["findings"][0]["line"], 2)
 
     def test_26_batch_map_uses_weighted_dual_gpu_slots(self) -> None:
         snap = _make_snapshot()
-        spark = FakeNodeAdapter("spark", snap.nodes[0], ["s1", "s2", "s3"])
-        nimo = FakeNodeAdapter("nimopc", snap.nodes[1], ["n1", "n2"])
-        coord = GpuWorkerCoordinator(spark=spark, nimo=nimo)
+        vllm = FakeNodeAdapter("vllm", snap.nodes[0], ["s1", "s2", "s3"])
+        ollama = FakeNodeAdapter("ollama", snap.nodes[1], ["n1", "n2"])
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
         with tempfile.TemporaryDirectory() as tmp:
             for i in range(3):
                 (Path(tmp) / f"f{i}.py").write_text(f"V = {i}\n", encoding="utf-8")
             res = coord.batch_map(paths=[str(Path(tmp) / "*.py")], task_prompt="Summarize", concurrency=3)
             self.assertTrue(res["ok"])
             self.assertEqual(res["files_processed"], 3)
-            self.assertEqual(len(spark.calls), 2)
-            self.assertEqual(len(nimo.calls), 1)
+            self.assertEqual(len(vllm.calls), 2)
+            self.assertEqual(len(ollama.calls), 1)
 
 
 class TestAsyncJobsMcpAndHttp(unittest.TestCase):
@@ -536,7 +540,7 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
         ro_tools = {t["name"] for t in ro.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]}
         self.assertIn("worker_review_diff", ro_tools)
         self.assertNotIn("worker_draft_file", ro_tools)
-        self.assertNotIn("worker_swap_spark_model", ro_tools)
+        self.assertNotIn("worker_swap_vllm_model", ro_tools)
 
         full = PackMcpDispatcher(mode="full")
         g = full.handle({"jsonrpc": "2.0", "id": 2, "method": "resources/read", "params": {"uri": GUIDE_URI}})
@@ -547,7 +551,7 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
                 "jsonrpc": "2.0",
                 "id": 3,
                 "method": "tools/call",
-                "params": {"name": "worker_swap_spark_model", "arguments": {"model_id": "qwen4-35b-a3b"}},
+                "params": {"name": "worker_swap_vllm_model", "arguments": {"model_id": "qwen4-35b-a3b"}},
             }
         )
         tok = c1["result"]["structuredContent"]["confirmation_token"]
@@ -558,7 +562,7 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
                 "jsonrpc": "2.0",
                 "id": 4,
                 "method": "tools/call",
-                "params": {"name": "worker_swap_spark_model", "arguments": {"model_id": "other", "confirmation_token": tok}},
+                "params": {"name": "worker_swap_vllm_model", "arguments": {"model_id": "other", "confirmation_token": tok}},
             }
         )
         self.assertTrue(bad["result"]["isError"])
@@ -569,7 +573,7 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
                 "jsonrpc": "2.0",
                 "id": 5,
                 "method": "tools/call",
-                "params": {"name": "worker_swap_spark_model", "arguments": {"model_id": "qwen4-35b-a3b", "confirmation_token": tok}},
+                "params": {"name": "worker_swap_vllm_model", "arguments": {"model_id": "qwen4-35b-a3b", "confirmation_token": tok}},
             }
         )
         self.assertTrue(replay["result"]["isError"])
@@ -644,7 +648,7 @@ class TestDashboardAndUsageTelemetry(unittest.TestCase):
                 "tool": "worker_inspect_visual",
                 "ok": True,
                 "rigor": "",
-                "worker_model": "nimopc/qwen4:latest",
+                "worker_model": "ollama/qwen4:latest",
                 "tokens_offloaded": 0,
                 "elapsed_ms": 21000,
             },
@@ -655,8 +659,8 @@ class TestDashboardAndUsageTelemetry(unittest.TestCase):
                 "ok": True,
                 "rigor": "judged",
                 "terminal_status": "DONE",
-                "worker_model": "spark/nemotron-3.5-lightning",
-                "judge_model": "nimopc/qwen4:latest",
+                "worker_model": "vllm/nemotron-3.5-lightning",
+                "judge_model": "ollama/qwen4:latest",
                 "tokens_offloaded": 10000,
                 "local_prompt_tokens": 11200,
                 "local_completion_tokens": 1000,
@@ -673,7 +677,7 @@ class TestDashboardAndUsageTelemetry(unittest.TestCase):
                 "tool": "worker_inspect_files",
                 "ok": True,
                 "rigor": "fast",
-                "worker_model": "spark/nemotron-3.5-lightning",
+                "worker_model": "vllm/nemotron-3.5-lightning",
                 "tokens_offloaded": 5000,
                 "local_completion_tokens": 200,
                 "elapsed_ms": 2000,
@@ -744,15 +748,15 @@ class TestDashboardAndUsageTelemetry(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = StateStoreAdapter(state_dir=Path(tmp))
             snap = _make_snapshot()
-            spark = FakeNodeAdapter("spark", snap.nodes[0], [])
-            nimo = FakeNodeAdapter("nimopc", snap.nodes[1], [])
-            coord = GpuWorkerCoordinator(spark=spark, nimo=nimo, state_store=store)
+            vllm = FakeNodeAdapter("vllm", snap.nodes[0], [])
+            ollama = FakeNodeAdapter("ollama", snap.nodes[1], [])
+            coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=store)
             store.log_telemetry(
                 {
                     "tool": "worker_reason",
                     "ok": True,
                     "rigor": "judged",
-                    "worker_model": "spark/nemotron-3.5-lightning",
+                    "worker_model": "vllm/nemotron-3.5-lightning",
                     "tokens_offloaded": 2000,
                     "local_completion_tokens": 500,
                     "elapsed_ms": 1000,
@@ -779,6 +783,117 @@ class TestDashboardAndUsageTelemetry(unittest.TestCase):
             self.assertFalse(upd["result"]["isError"])
             # (2000 / 1M * 10) + (500 / 1M * 20) = 0.02 + 0.01 = 0.03
             self.assertAlmostEqual(upd["result"]["structuredContent"]["summary"]["estimated_cost_saved_usd"], 0.03, places=4)
+
+
+class TestFleetConfigAndSetup(unittest.TestCase):
+    def test_36_load_fleet_config_defaults_json_env_and_disable(self) -> None:
+        import os
+        from unittest import mock
+        from worker_adapters import OllamaAdapter, VllmAdapter, load_fleet_config, probe_fleet
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            with mock.patch.dict(os.environ, {}, clear=True):
+                cfg_default = load_fleet_config(state_dir)
+                self.assertFalse(cfg_default.configured)
+                self.assertEqual(cfg_default.vllm.urls, ("http://127.0.0.1:8099",))
+                self.assertEqual(cfg_default.ollama.urls, ("http://127.0.0.1:11434",))
+
+                (state_dir / "fleet.json").write_text(
+                    json.dumps(
+                        {
+                            "vllm": {
+                                "enabled": True,
+                                "label": "gpu-box",
+                                "urls": ["http://198.51.100.10:8099", "http://127.0.0.1:8099"],
+                                "concurrency": 3,
+                            },
+                            "ollama": {
+                                "enabled": True,
+                                "label": "workstation",
+                                "urls": ["http://198.51.100.20:11434"],
+                                "concurrency": 1,
+                                "anchor_model": "qwen3:32b",
+                            },
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                cfg_file = load_fleet_config(state_dir)
+                self.assertTrue(cfg_file.configured)
+                self.assertEqual(cfg_file.vllm.label, "gpu-box")
+                self.assertEqual(cfg_file.vllm.concurrency, 3)
+                self.assertEqual(cfg_file.ollama.anchor_model, "qwen3:32b")
+
+            with mock.patch.dict(
+                os.environ,
+                {"GPU_WORKER_VLLM_URL": "off", "GPU_WORKER_OLLAMA_URL": "http://198.51.100.30:11434"},
+                clear=True,
+            ):
+                cfg_env = load_fleet_config(state_dir)
+                self.assertTrue(cfg_env.configured)
+                self.assertFalse(cfg_env.vllm.enabled)
+                self.assertTrue(cfg_env.ollama.enabled)
+                self.assertEqual(cfg_env.ollama.urls, ("http://198.51.100.30:11434",))
+
+                snap = probe_fleet(
+                    VllmAdapter(enabled=False),
+                    OllamaAdapter(("http://127.0.0.1:1",), enabled=True),
+                )
+                self.assertEqual([n.node_id for n in snap.nodes], ["ollama"])
+
+    def test_37_fleet_status_returns_setup_hint_when_offline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = StateStoreAdapter(state_dir=Path(tmp))
+            offline_vllm = FakeNodeAdapter(
+                "vllm",
+                NodeStatus(node_id="vllm", display_label="vllm", provider="vllm", base_url="http://127.0.0.1:8099", healthy=False, state="offline"),
+                [],
+            )
+            offline_ollama = FakeNodeAdapter(
+                "ollama",
+                NodeStatus(node_id="ollama", display_label="ollama", provider="ollama", base_url="http://127.0.0.1:11434", healthy=False, state="offline"),
+                [],
+            )
+            coord = GpuWorkerCoordinator(vllm=offline_vllm, ollama=offline_ollama, state_store=store)
+            st = coord.fleet_status(refresh=True)
+            self.assertTrue(st["ok"])
+            self.assertTrue(st.get("setup_required"))
+            self.assertIn("install_plugin.py --setup", st.get("setup_hint", ""))
+
+    def test_38_installer_writes_and_preserves_fleet_config(self) -> None:
+        installer_dir = PACK_ROOT / "plugin" / "scripts"
+        if str(installer_dir) not in sys.path:
+            sys.path.insert(0, str(installer_dir))
+        import install_plugin as inst
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "local-gpu-worker"
+            cfg_file = dest / ".state" / "fleet.json"
+            rc = inst.main(
+                [
+                    "--target-dir",
+                    str(dest),
+                    "--disable-vllm",
+                    "--ollama-url",
+                    "http://198.51.100.40:11434",
+                    "--ollama-anchor-model",
+                    "qwen3:32b",
+                ]
+            )
+            self.assertEqual(rc, 0)
+            self.assertTrue((dest / "fleet.example.json").is_file())
+            self.assertTrue(cfg_file.is_file())
+            doc = json.loads(cfg_file.read_text(encoding="utf-8"))
+            self.assertFalse(doc["vllm"]["enabled"])
+            self.assertEqual(doc["ollama"]["urls"], ["http://198.51.100.40:11434"])
+            self.assertEqual(doc["ollama"]["anchor_model"], "qwen3:32b")
+
+            # Re-running plain installer without --setup or URL flags must preserve existing fleet.json
+            rc2 = inst.main(["--target-dir", str(dest)])
+            self.assertEqual(rc2, 0)
+            doc2 = json.loads(cfg_file.read_text(encoding="utf-8"))
+            self.assertEqual(doc2["ollama"]["urls"], ["http://198.51.100.40:11434"])
 
 
 if __name__ == "__main__":

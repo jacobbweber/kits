@@ -113,13 +113,16 @@ def format_slices_corpus(slices: list[FileSlice]) -> tuple[str, int]:
 
 
 class NodeSemaphorePool:
-    """Enforces hardware concurrency caps (`spark-0452` `--max-num-seqs 2`, `nimopc` `OLLAMA_NUM_PARALLEL=1`)."""
+    """Enforces per-node hardware concurrency caps configured for `vllm` and `ollama`."""
 
-    def __init__(self) -> None:
+    def __init__(self, limits: dict[str, int] | None = None) -> None:
         self._lock = threading.Lock()
+        eff = {"vllm": 2, "ollama": 1}
+        if limits:
+            for k, v in limits.items():
+                eff[k] = max(1, int(v))
         self._sems: dict[str, threading.Semaphore] = {
-            "spark": threading.Semaphore(2),
-            "nimopc": threading.Semaphore(1),
+            k: threading.Semaphore(v) for k, v in eff.items()
         }
 
     def acquire_for(self, node_id: str) -> threading.Semaphore:
@@ -136,9 +139,11 @@ class StateMachineRunner:
         self,
         dispatch_fn: Callable[[RouteDecision, InferenceRequest], InferenceResult],
         io_adapter: WorkspaceIoAdapter,
+        ollama_anchor_model: str = "",
     ) -> None:
         self._dispatch = dispatch_fn
         self._io = io_adapter
+        self._ollama_anchor_model = ollama_anchor_model.strip()
 
     def _run_judge_stage(
         self,
@@ -457,6 +462,7 @@ class StateMachineRunner:
                     snapshot,
                     worker_route,
                     estimated_tokens=min(source_toks + 2500, 32000),
+                    ollama_anchor_model=self._ollama_anchor_model,
                 )
                 if judge_route is None or not budget.spend_judge():
                     terminal_status = "VERIFIED_UNJUDGED"

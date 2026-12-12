@@ -2,7 +2,7 @@
   "name": "local-gpu-worker",
   "displayName": "Local GPU Worker Fleet v2.1",
   "version": "2.1.0",
-  "description": "Deterministic Pass-by-Path state machines, NFKC citation verifier, Cross-Host Qwen4/Nemotron Judging, git-diff review, multimodal vision QA, verified drafting, async jobs, Golden Evals, and Antigravity GPU Fleet usage/cost-savings dashboard across spark-0452 and nimopc.",
+  "description": "Deterministic Pass-by-Path state machines, NFKC citation verifier, Cross-Host Judging, git-diff review, multimodal vision QA, verified drafting, async jobs, Golden Evals, and Antigravity GPU Fleet usage/cost-savings dashboard across configured vLLM and Ollama endpoints.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Open the GPU Fleet usage and cost-savings dashboard",

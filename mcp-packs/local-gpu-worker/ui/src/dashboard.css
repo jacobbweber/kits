@@ -7,10 +7,10 @@
   --fg-3: var(--color-text-tertiary, #798496);
   --bd-1: var(--color-border-primary, rgba(255, 255, 255, 0.11));
   --bd-2: var(--color-border-secondary, rgba(255, 255, 255, 0.06));
-  --accent-spark: var(--color-text-info, #38bdf8);
-  --accent-spark-bg: var(--color-background-info, rgba(56, 189, 248, 0.14));
-  --accent-nimo: #a78bfa;
-  --accent-nimo-bg: rgba(167, 139, 250, 0.14);
+  --accent-vllm: var(--color-text-info, #38bdf8);
+  --accent-vllm-bg: var(--color-background-info, rgba(56, 189, 248, 0.14));
+  --accent-ollama: #a78bfa;
+  --accent-ollama-bg: rgba(167, 139, 250, 0.14);
   --ok-fg: var(--color-text-success, #34d399);
   --ok-bg: var(--color-background-success, rgba(52, 211, 153, 0.14));
   --warn-fg: var(--color-text-warning, #fbbf24);
@@ -64,8 +64,8 @@ html, body {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent-spark), var(--ok-fg));
-  box-shadow: 0 0 8px var(--accent-spark);
+  background: linear-gradient(135deg, var(--accent-vllm), var(--ok-fg));
+  box-shadow: 0 0 8px var(--accent-vllm);
 }
 
 h1 {
@@ -146,8 +146,8 @@ h2 {
 }
 
 .btn.primary {
-  background: var(--accent-spark-bg);
-  color: var(--accent-spark);
+  background: var(--accent-vllm-bg);
+  color: var(--accent-vllm);
   border-color: rgba(56, 189, 248, 0.35);
 }
 
@@ -339,14 +339,14 @@ input, select {
   color: var(--err-fg);
 }
 
-.pill.spark {
-  background: var(--accent-spark-bg);
-  color: var(--accent-spark);
+.pill.vllm {
+  background: var(--accent-vllm-bg);
+  color: var(--accent-vllm);
 }
 
-.pill.nimopc {
-  background: var(--accent-nimo-bg);
-  color: var(--accent-nimo);
+.pill.ollama {
+  background: var(--accent-ollama-bg);
+  color: var(--accent-ollama);
 }
 
 .pill.muted {
@@ -412,12 +412,12 @@ input, select {
   transition: width 0.2s ease;
 }
 
-.bar-fill.spark {
-  background: var(--accent-spark);
+.bar-fill.vllm {
+  background: var(--accent-vllm);
 }
 
-.bar-fill.nimopc {
-  background: var(--accent-nimo);
+.bar-fill.ollama {
+  background: var(--accent-ollama);
 }
 
 .bar-fill.other {

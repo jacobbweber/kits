@@ -61,7 +61,7 @@
     },
     {
       "id": "case_08_vision_and_dual_gpu_zero_eviction",
-      "title": "Pure-Stdlib PNG Vision QA (`nimopc/qwen4`) + Dual-GPU Batch Zero-Eviction Check",
+      "title": "Pure-Stdlib PNG Vision QA (Ollama/Vision) + Dual-GPU Batch Zero-Eviction Check",
       "kind": "vision_and_batch"
     }
   ]

@@ -108,6 +108,7 @@ def _score_candidate(
     estimated_tokens: int,
     prefer_node: str,
     allow_swap: bool,
+    ollama_anchor_model: str = "",
 ) -> tuple[int, str] | None:
     if require_vision and not cap.vision:
         return None
@@ -119,53 +120,53 @@ def _score_candidate(
     score = 100
     reasons: list[str] = []
     mid = cap.model_id.lower()
+    anchor = ollama_anchor_model.strip().lower()
 
     # Zero-Thrash Residency Policy:
-    # - spark-0452 keeps one 262k vLLM model hot (+80)
-    # - nimopc runs OLLAMA_MAX_LOADED_MODELS=1: strongly prefer loaded model (+75)
-    #   and anchor onto `qwen4:latest` (+45) so coding/vision/reasoning never evict each other!
+    # - vLLM node keeps its resident model hot (+80)
+    # - Ollama node strongly prefers already-loaded model (+75) or configured anchor model (+45)
     if cap.loaded:
         score += 80 if cap.provider == "vllm" else 75
         reasons.append("hot resident in memory")
     elif cap.provider == "ollama":
-        if mid == "qwen4:latest":
+        if anchor and mid == anchor:
             score += 45
-            reasons.append("nimopc primary multimodal/reasoning/code anchor")
+            reasons.append("configured Ollama anchor model")
         else:
             score -= 10
             reasons.append("cold Ollama model (would evict resident)")
     else:
         score -= 60
-        reasons.append("requires 6-9 min vLLM weight swap")
+        reasons.append("requires vLLM weight swap")
 
-    if prefer_node in ("spark", "nimopc") and cap.node_id == prefer_node:
+    if prefer_node in ("vllm", "ollama") and cap.node_id == prefer_node:
         score += 35
         reasons.append(f"matches preferred node '{prefer_node}'")
 
     if profile == "reasoning":
-        if "qwen4" in mid or "r1" in mid:
+        if cap.thinking and ("qwen4" in mid or "r1" in mid or "qwq" in mid):
             score += 55
             reasons.append("flagship deep reasoning model")
         elif cap.thinking:
-            score += 20
+            score += 25
             reasons.append("supports thinking")
     elif profile == "vision":
-        if mid == "qwen4:latest" or "qwen4" in mid:
+        if cap.vision and (anchor and mid == anchor):
             score += 50
-            reasons.append("Qwen4 native vision")
+            reasons.append("anchor vision model")
         elif cap.vision:
-            score += 25
+            score += 30
             reasons.append("vision-capable")
     elif profile == "code":
-        if mid == "qwen4:latest" or "qwen4" in mid:
+        if anchor and mid == anchor:
             score += 40
-            reasons.append("Qwen4 code+reasoning without RAM eviction")
+            reasons.append("anchor code+reasoning model")
         elif cap.coder:
             score += 38
             reasons.append("dedicated coder")
         elif "nemotron" in mid:
             score += 35
-            reasons.append("fast NVFP4 code/text")
+            reasons.append("fast code/text model")
     elif profile == "long_context":
         if cap.max_context >= 200000:
             score += 55
@@ -173,10 +174,10 @@ def _score_candidate(
     elif profile == "fast":
         if "lightning" in mid:
             score += 45
-            reasons.append("ultra-fast NVFP4 MoE")
-        elif mid == "qwen4:latest":
+            reasons.append("ultra-fast MoE")
+        elif anchor and mid == anchor:
             score += 25
-            reasons.append("fast A3B MoE")
+            reasons.append("resident anchor model")
 
     if estimated_tokens >= 32000 and cap.max_context >= 200000:
         score += 45
@@ -198,14 +199,15 @@ def select_route(
     prefer_node: str = "auto",
     explicit_model: str = "",
     allow_swap: bool = False,
+    ollama_anchor_model: str = "",
 ) -> RouteDecision:
-    """Pure deterministic zero-thrash routing policy across `spark-0452` and `nimopc`."""
+    """Pure deterministic zero-thrash routing policy across configured `vllm` and `ollama` nodes."""
     healthy = snapshot.healthy_nodes()
     if not healthy:
         states = [f"{n.node_id}={n.state}" for n in snapshot.nodes]
         raise ValueError(
-            f"No ready local GPU nodes available ({', '.join(states)}). "
-            "Check LAN/Tailscale or wait if spark-0452 is mid-swap."
+            f"No ready local GPU nodes available ({', '.join(states) or 'none enabled'}). "
+            "Configure fleet.json / GPU_WORKER_VLLM_URL / GPU_WORKER_OLLAMA_URL or check if vLLM is mid-swap."
         )
 
     eff_profile = profile
@@ -228,8 +230,8 @@ def select_route(
                 if cap.model_id.lower() == target:
                     if cap.provider == "vllm" and not cap.loaded and not allow_swap:
                         raise ValueError(
-                            f"Model '{cap.model_id}' on spark-0452 is unloaded (loaded: {list(node.active_loaded_models)}). "
-                            "Pass allow_swap=true or use worker_swap_spark_model."
+                            f"Model '{cap.model_id}' on {node.display_label or node.node_id} is unloaded (loaded: {list(node.active_loaded_models)}). "
+                            "Pass allow_swap=true or use worker_swap_vllm_model."
                         )
                     return RouteDecision(
                         node_id=node.node_id,
@@ -253,12 +255,13 @@ def select_route(
                 estimated_tokens=estimated_tokens,
                 prefer_node=prefer_node,
                 allow_swap=allow_swap,
+                ollama_anchor_model=ollama_anchor_model,
             )
             if res is not None:
                 scored.append((res[0], node, cap, res[1]))
 
     if not scored:
-        hint = " (pass allow_swap=true if a standby model on spark-0452 is needed)" if require_vision else ""
+        hint = " (pass allow_swap=true if a standby vLLM model is needed)" if require_vision else ""
         raise ValueError(
             f"No model satisfied constraints (profile={eff_profile}, vision={require_vision}, est_tokens={estimated_tokens}){hint}."
         )
@@ -297,17 +300,19 @@ def select_cross_family_judge_route(
     worker_route: RouteDecision,
     *,
     estimated_tokens: int = 3000,
+    ollama_anchor_model: str = "",
 ) -> RouteDecision | None:
     """Select an independent Cross-Host / Cross-Family Judge without triggering weight eviction."""
     worker_fam = _model_family(worker_route.model_id)
+    anchor = ollama_anchor_model.strip().lower()
     candidates: list[tuple[int, NodeStatus, ModelCapability]] = []
 
     for node in snapshot.healthy_nodes():
         for cap in node.models:
             if cap.provider == "vllm" and not cap.loaded:
                 continue
-            if cap.provider == "ollama" and not cap.loaded and cap.model_id.lower() != "qwen4:latest":
-                # Never evict nimopc resident model just to run a judge pass
+            if cap.provider == "ollama" and not cap.loaded and not (anchor and cap.model_id.lower() == anchor):
+                # Never evict an Ollama resident model just to run a judge pass
                 if node.active_loaded_models:
                     continue
             if cap.max_context < estimated_tokens:
@@ -322,7 +327,7 @@ def select_cross_family_judge_route(
                 score += 50
             if cap.loaded:
                 score += 40
-            elif cap.model_id.lower() == "qwen4:latest":
+            elif anchor and cap.model_id.lower() == anchor:
                 score += 25
             candidates.append((score, node, cap))
 
@@ -341,15 +346,26 @@ def select_cross_family_judge_route(
     )
 
 
-def select_dual_pool_routes(snapshot: FleetSnapshot) -> list[RouteDecision]:
-    """Return one resident non-evicting route per ready node (respecting `nimopc` MAX_LOADED_MODELS=1)."""
+def select_dual_pool_routes(
+    snapshot: FleetSnapshot,
+    *,
+    ollama_anchor_model: str = "",
+) -> list[RouteDecision]:
+    """Return one resident non-evicting route per ready node."""
     routes: list[RouteDecision] = []
     for node in snapshot.healthy_nodes():
         sub = FleetSnapshot(nodes=(node,), timestamp_utc=snapshot.timestamp_utc)
         try:
-            # On nimopc, 'code' or 'vision' anchors on qwen4:latest without evicting it!
-            prof = "fast" if node.node_id == "spark" else "code"
-            routes.append(select_route(sub, profile=prof, thinking="off", allow_swap=False))
+            prof = "fast" if node.node_id == "vllm" else "code"
+            routes.append(
+                select_route(
+                    sub,
+                    profile=prof,
+                    thinking="off",
+                    allow_swap=False,
+                    ollama_anchor_model=ollama_anchor_model,
+                )
+            )
         except ValueError:
             continue
     return routes
@@ -956,14 +972,14 @@ def _parse_utc_ts(ts_str: str) -> datetime | None:
 
 def _host_from_model(raw_host: Any, model_label: Any) -> str:
     h = str(raw_host or "").strip().lower()
-    if h in ("spark", "nimopc"):
+    if h in ("vllm", "ollama"):
         return h
     m = str(model_label or "").strip().lower()
-    if m.startswith("spark/"):
-        return "spark"
-    if m.startswith("nimopc/"):
-        return "nimopc"
-    if "+" in m and ("spark" in m or "nimopc" in m):
+    if m.startswith("vllm/"):
+        return "vllm"
+    if m.startswith("ollama/"):
+        return "ollama"
+    if "+" in m and ("vllm" in m or "ollama" in m):
         return "multi"
     return "other" if m else ""
 
@@ -1021,8 +1037,8 @@ def aggregate_telemetry_dashboard(
 
     ts_buckets: dict[str, dict[str, Any]] = {}
     by_host: dict[str, dict[str, Any]] = {
-        "spark": {"host": "spark", "runs": 0, "judge_runs": 0, "tokens_offloaded": 0, "local_prompt_tokens": 0, "local_completion_tokens": 0, "elapsed_sum": 0},
-        "nimopc": {"host": "nimopc", "runs": 0, "judge_runs": 0, "tokens_offloaded": 0, "local_prompt_tokens": 0, "local_completion_tokens": 0, "elapsed_sum": 0},
+        "vllm": {"host": "vllm", "runs": 0, "judge_runs": 0, "tokens_offloaded": 0, "local_prompt_tokens": 0, "local_completion_tokens": 0, "elapsed_sum": 0},
+        "ollama": {"host": "ollama", "runs": 0, "judge_runs": 0, "tokens_offloaded": 0, "local_prompt_tokens": 0, "local_completion_tokens": 0, "elapsed_sum": 0},
         "other": {"host": "other", "runs": 0, "judge_runs": 0, "tokens_offloaded": 0, "local_prompt_tokens": 0, "local_completion_tokens": 0, "elapsed_sum": 0},
     }
     by_tool: dict[str, dict[str, Any]] = {}
@@ -1088,15 +1104,15 @@ def aggregate_telemetry_dashboard(
 
         whost = _host_from_model(ev.get("worker_host"), worker_model)
         if whost == "multi":
-            # Split multi-host batch_map credit visibly across spark and nimopc (approx 2:1 when details omitted)
-            by_host["spark"]["runs"] += 1
-            by_host["nimopc"]["runs"] += 1
-            by_host["spark"]["tokens_offloaded"] += int(offloaded * 0.67)
-            by_host["nimopc"]["tokens_offloaded"] += offloaded - int(offloaded * 0.67)
-            by_host["spark"]["local_completion_tokens"] += int(loc_out * 0.67)
-            by_host["nimopc"]["local_completion_tokens"] += loc_out - int(loc_out * 0.67)
-            by_host["spark"]["elapsed_sum"] += elapsed
-            by_host["nimopc"]["elapsed_sum"] += elapsed
+            # Split multi-host batch_map credit visibly across vllm and ollama (approx 2:1 when details omitted)
+            by_host["vllm"]["runs"] += 1
+            by_host["ollama"]["runs"] += 1
+            by_host["vllm"]["tokens_offloaded"] += int(offloaded * 0.67)
+            by_host["ollama"]["tokens_offloaded"] += offloaded - int(offloaded * 0.67)
+            by_host["vllm"]["local_completion_tokens"] += int(loc_out * 0.67)
+            by_host["ollama"]["local_completion_tokens"] += loc_out - int(loc_out * 0.67)
+            by_host["vllm"]["elapsed_sum"] += elapsed
+            by_host["ollama"]["elapsed_sum"] += elapsed
         elif whost in by_host:
             by_host[whost]["runs"] += 1
             by_host[whost]["tokens_offloaded"] += offloaded
@@ -1160,10 +1176,10 @@ def aggregate_telemetry_dashboard(
         )
 
     host_rows = []
-    for key in ("spark", "nimopc", "other"):
+    for key in ("vllm", "ollama", "other"):
         row = by_host[key]
         runs_cnt = row["runs"]
-        if runs_cnt > 0 or row["judge_runs"] > 0 or key in ("spark", "nimopc"):
+        if runs_cnt > 0 or row["judge_runs"] > 0 or key in ("vllm", "ollama"):
             host_rows.append(
                 {
                     "host": key,

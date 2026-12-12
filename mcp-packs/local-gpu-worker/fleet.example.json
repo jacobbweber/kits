@@ -1,0 +1,17 @@
+{
+  "vllm": {
+    "enabled": true,
+    "label": "vllm-primary",
+    "urls": ["http://127.0.0.1:8099"],
+    "concurrency": 2,
+    "anchor_model": "",
+    "supports_swap": true
+  },
+  "ollama": {
+    "enabled": true,
+    "label": "ollama-secondary",
+    "urls": ["http://127.0.0.1:11434"],
+    "concurrency": 1,
+    "anchor_model": ""
+  }
+}

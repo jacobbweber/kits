@@ -9,10 +9,32 @@ from typing import Any
 
 
 @dataclass(frozen=True)
-class ModelCapability:
-    """Normalized capability descriptor for a single model on `spark-0452` or `nimopc`."""
+class FleetNodeConfig:
+    """User-configured endpoint settings for one inference host (`vllm` or `ollama`)."""
 
-    node_id: str  # "spark" | "nimopc"
+    enabled: bool = True
+    label: str = ""
+    urls: tuple[str, ...] = ()
+    concurrency: int = 1
+    anchor_model: str = ""
+    supports_swap: bool = False
+
+
+@dataclass(frozen=True)
+class FleetConfig:
+    """Normalized fleet configuration loaded from `fleet.json` and/or environment variables."""
+
+    vllm: FleetNodeConfig
+    ollama: FleetNodeConfig
+    config_path: str = ""
+    configured: bool = False
+
+
+@dataclass(frozen=True)
+class ModelCapability:
+    """Normalized capability descriptor for a single model on a `vllm` or `ollama` node."""
+
+    node_id: str  # "vllm" | "ollama"
     provider: str  # "vllm" | "ollama"
     model_id: str
     loaded: bool = False
@@ -32,7 +54,7 @@ class ModelCapability:
 class NodeStatus:
     """Health, mid-swap state, concurrency cap, and model inventory for one inference host."""
 
-    node_id: str  # "spark" | "nimopc"
+    node_id: str  # "vllm" | "ollama"
     provider: str  # "vllm" | "ollama"
     base_url: str
     healthy: bool
@@ -41,10 +63,12 @@ class NodeStatus:
     active_loaded_models: tuple[str, ...] = ()
     models: tuple[ModelCapability, ...] = ()
     error: str = ""
+    display_label: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "node_id": self.node_id,
+            "display_label": self.display_label or self.node_id,
             "provider": self.provider,
             "base_url": self.base_url,
             "healthy": self.healthy,

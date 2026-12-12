@@ -20,7 +20,6 @@ Locking an AI companion's persona, communication tone, and user memory inside on
 ```text
 companion-memory/
 ├── README.md                              # Overview, MCP/CLI usage, installation & helper prompts
-├── SKILL.md                               # Progressive-disclosure Soul, Memory & Check-In skill (<= 150 lines)
 ├── references/
 │   └── soul-and-memory-contract.md        # v2 Markdown layout, Petrov salience, conflict rules & safety guards
 ├── plugin/                                # Portable Antigravity client plugin (SessionStart wakeup + auto-write rules)
@@ -29,7 +28,7 @@ companion-memory/
 │   ├── hooks.json                         # Turn-0 SessionStart wakeup hook
 │   ├── rules/AGENTS.md                    # Event-driven auto-write + 1-line receipt & Wiki != Memory rules
 │   ├── scripts/                           # Polyglot `run-wakeup.cmd`, `session_wakeup.py` & `install_plugin.py`
-│   └── skills/companion-memory/           # Bundled check-in, tone-switch & salience curation skill
+│   └── skills/companion-memory/           # Canonical Agent Skill (check-in, tone-switch, search & salience curation)
 └── scripts/
     ├── memory_schema.py                   # Constants, Petrov ACT-R salience, AnchorSignature & lexical clusters
     ├── memory_markdown.py                 # Pure-Markdown renderers, lossless parsers & comment stripper
@@ -49,16 +48,24 @@ companion-memory/
 100% Python 3.12+ standard library (`zero pip install`):
 
 ```bash
-# Run as stdio MCP server (or --http --host 127.0.0.1 --port 8796)
+# Run as stdio MCP server (`read_only` = 5 read tools; `standard` = +7 write tools; `full` = +2 confirmation_token destructive tools)
 python3 scripts/memory_mcp_server.py --memory-dir ~/companion/memory --state-dir ~/companion/.state/companion-memory --mode standard
+# Or stateless Streamable HTTP:
+python3 scripts/memory_mcp_server.py --memory-dir ~/companion/memory --state-dir ~/companion/.state/companion-memory --http --host 127.0.0.1 --port 8796 --token-env MEMORY_MCP_TOKEN
 
-# Direct CLI check-in, tone switch, lesson recording & episode handoff
+# Direct CLI check-in, soul/tone switch, fact/focus/lesson/episode recording & lifecycle sweep
 python3 scripts/memory_manage.py --memory-dir ~/companion/memory checkin
+python3 scripts/memory_manage.py --memory-dir ~/companion/memory get-soul
 python3 scripts/memory_manage.py --memory-dir ~/companion/memory set-tone --tone concise
+python3 scripts/memory_manage.py --memory-dir ~/companion/memory upsert-soul --soul-id spark --display-name Spark --tone balanced --ethos "Warm, grounded thinking partner."
+python3 scripts/memory_manage.py --memory-dir ~/companion/memory remember --category preference --key pkg_tool --value "Use uv for Python package management." --volatility durable
+python3 scripts/memory_manage.py --memory-dir ~/companion/memory upsert-focus --title "Modular capability packs" --status active --next-step "Verify MCP federation"
 python3 scripts/memory_manage.py --memory-dir ~/companion/memory record-lesson \
   --kind architecture --summary "Keep top-level MCP tools static to preserve prefix KV caching."
 python3 scripts/memory_manage.py --memory-dir ~/companion/memory log-episode \
   --outcome handoff --summary "Completed v2 memory upgrade and verified dual-tier paging."
+python3 scripts/memory_manage.py --memory-dir ~/companion/memory search --query "KV cache" --reinforce
+python3 scripts/memory_manage.py --memory-dir ~/companion/memory curate --action sweep
 ```
 
 ---
@@ -68,7 +75,7 @@ python3 scripts/memory_manage.py --memory-dir ~/companion/memory log-episode \
 Copy `companion-memory/` into your host packs directory, or install the bundled client plugin onto any workstation:
 - **Host MCP Runtime:** `~/workshop/services/prod/mcp-hub/packs/companion-memory/` (registered in `mcp-meta-broker`'s `packs.json`)
 - **Antigravity Client Plugin (Turn-0 Wakeup + Auto-Write Rules):** `python3 mcp-packs/companion-memory/plugin/scripts/install_plugin.py` (copies `plugin/` into `~/.gemini/config/plugins/companion-memory/`)
-- **Standalone Agent Skill Roots:** `.agents/skills/companion-memory/`, `.claude/skills/companion-memory/`, or `.cursor/skills/companion-memory/`
+- **Standalone Agent Skill Roots:** Copy `plugin/skills/companion-memory/` into `.agents/skills/companion-memory/`, `.claude/skills/companion-memory/`, or `.cursor/skills/companion-memory/`
 
 ---
 

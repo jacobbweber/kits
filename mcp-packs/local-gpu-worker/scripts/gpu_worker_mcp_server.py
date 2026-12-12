@@ -29,11 +29,11 @@ from worker_evals import run_eval_suite  # noqa: E402
 
 PACK_ID = "gpu-worker"
 SERVER_NAME = "gpu-worker-mcp"
-SERVER_TITLE = "Local GPU Worker Fleet v2.1 (spark-0452 vLLM + nimopc Ollama)"
+SERVER_TITLE = "Local GPU Worker Fleet v2.1 (vLLM + Ollama)"
 SERVER_VERSION = "2.1.0"
 PACK_SUMMARY = (
-    "Deterministic state-machine workflows, Pass-by-Path recon, git-diff review, Qwen4 vision QA, "
-    "Cross-Host Judging, verified drafting, async jobs, Golden Evals, and usage/cost dashboard across spark-0452 & nimopc."
+    "Deterministic state-machine workflows, Pass-by-Path recon, git-diff review, multimodal vision QA, "
+    "Cross-Host Judging, verified drafting, async jobs, Golden Evals, and usage/cost dashboard across configured vLLM & Ollama endpoints."
 )
 GUIDE_URI = "gpu-worker://guide"
 DASHBOARD_URI = "ui://gpu-worker/dashboard.html"
@@ -110,18 +110,20 @@ def render_guide(mode: str, tool_names: Sequence[str], ttl: int = 120) -> str:
         f"# {SERVER_TITLE} — Operational Guide (`{SERVER_NAME}`)\n\n"
         f"## Scope\n{PACK_SUMMARY}\n\n"
         f"## Active Mode: `{mode}`\nEnabled tools ({len(tool_names)}): {', '.join(tool_names)}.\n\n"
+        "## First-Time Setup (Endpoints & Model Discovery)\n"
+        "- Call `worker_fleet_status()` first. Models and capabilities (vision, thinking, context length) are auto-discovered from `/v1/models` (vLLM/OpenAI-compatible) and `/api/tags` + `/api/show` (Ollama).\n"
+        "- If `worker_fleet_status` returns `setup_required: true`, ask the user for their Ollama and/or vLLM endpoint URL(s), guide them to run `python plugin/scripts/install_plugin.py --setup` or write `<state_dir>/fleet.json` (see `fleet.example.json`), or set `GPU_WORKER_VLLM_URL` / `GPU_WORKER_OLLAMA_URL`, then re-run `worker_fleet_status`.\n\n"
         "## Rigor Gears & State-Machine Guarantees\n"
         "- **`rigor='fast'`:** Single-pass extraction (`~1.5–3s`), ideal for quick multi-file lookups.\n"
         "- **`rigor='verified'`:** Enforces JSON completeness + `NFKC` verbatim quote grounding (`CODE_VERIFIER`), "
         "triggering targeted repair on Strike 1 and automatic local file window expansion (`EXPAND_PROBE`) on Strike 2.\n"
         "- **`rigor='judged'` *(Default on `worker_reason` & `worker_review_diff`)*:** Adds `CROSS_HOST_JUDGE` pairing "
-        "`nimopc/qwen4:latest` and `spark/nemotron-3.5-lightning` across distinct model families with real code windows.\n\n"
+        "two distinct model families/nodes across real code windows.\n\n"
         "## Zero-Thrash Residency & Async Jobs\n"
-        "1. `spark-0452` keeps `nemotron-3.5-lightning` (262k NVFP4) hot; `nimopc` keeps `qwen4:latest` (vision + reasoning + code) "
-        "warm (`keep_alive=24h`) so `MAX_LOADED_MODELS=1` never evicts 34 GB weights.\n"
-        "2. Pass `async_job=true` on long batches, deep OODA runs, or `worker_swap_spark_model` (`600-900s` swap window) and poll "
+        "1. Routing prefers already-loaded resident models (and any configured `anchor_model` on Ollama) to avoid GPU weight eviction.\n"
+        "2. Pass `async_job=true` on long batches, deep OODA runs, or `worker_swap_vllm_model` (`600-900s` swap window) and poll "
         "`worker_job_status(job_id=...)`.\n"
-        f"3. In `full` mode, `worker_swap_spark_model` requires a 2-step `confirmation_token` (valid `{ttl}`s).\n"
+        f"3. In `full` mode, `worker_swap_vllm_model` requires a 2-step `confirmation_token` (valid `{ttl}`s).\n"
     )
 
 
@@ -194,8 +196,8 @@ def _execute_tool_sync(
         rep_str = str(a.get("report_path") or "").strip()
         rep_path = Path(rep_str).expanduser().resolve() if rep_str else None
         return run_eval_suite(live_gpu=live, report_path=rep_path, case_filter=str(a.get("case_filter") or ""))
-    if tool_name == "worker_swap_spark_model":
-        return coordinator.swap_spark_model(
+    if tool_name == "worker_swap_vllm_model":
+        return coordinator.swap_vllm_model(
             str(a.get("model_id") or "").strip(),
             timeout_seconds=int(a.get("timeout_seconds") or 900),
             on_stage=on_stage,
@@ -228,7 +230,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
             ToolDef(
                 name="worker_fleet_status",
                 tier="read",
-                description="Probe live health (`ready`|`swapping`|`offline`), resident VRAM models, concurrency caps, and capabilities across spark-0452 and nimopc.",
+                description="Probe live health (`ready`|`swapping`|`offline`), resident VRAM models, concurrency caps, and capabilities across configured vLLM and Ollama nodes.",
                 input_schema={
                     "type": "object",
                     "properties": {"refresh": {"type": "boolean", "description": "Bypass 45s cache and probe live (default true)."}},
@@ -334,7 +336,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                         "required_json_keys": {"type": "array", "items": {"type": "string"}},
                         "profile": {"type": "string", "enum": ["auto", "fast", "long_context", "reasoning", "code"]},
                         "thinking": {"type": "string", "enum": ["auto", "off", "on"]},
-                        "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
+                        "prefer_node": {"type": "string", "enum": ["auto", "vllm", "ollama"]},
                         "max_lines_per_file": {"type": "integer"},
                         "log_mode": {"type": "boolean", "description": "Extract matched error windows + tail for multi-thousand-line logs."},
                         "async_job": {"type": "boolean", "description": "Run in background and return pollable `job_id`."},
@@ -348,7 +350,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
             ToolDef(
                 name="worker_inspect_visual",
                 tier="read",
-                description="Pass-by-Path multimodal vision QA (`nimopc/qwen4:latest` or `gemma4`) on 1..4 local PNG/JPG/WEBP screenshots or 3D contact sheets.",
+                description="Pass-by-Path multimodal vision QA (routes to a vision-capable model, e.g. Ollama or vLLM) on 1..4 local PNG/JPG/WEBP screenshots or 3D contact sheets.",
                 input_schema={
                     "type": "object",
                     "properties": {
@@ -356,7 +358,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                         "prompt": {"type": "string", "description": "Visual verification prompt."},
                         "output_format": {"type": "string", "enum": ["brief", "json"]},
                         "required_json_keys": {"type": "array", "items": {"type": "string"}},
-                        "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
+                        "prefer_node": {"type": "string", "enum": ["auto", "vllm", "ollama"]},
                         "allow_swap": {"type": "boolean"},
                     },
                     "required": ["image_paths", "prompt"],
@@ -384,7 +386,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                         "mode": {"type": "string", "enum": ["ooda", "critique", "root_cause", "algorithm", "test_matrix"]},
                         "rigor": {"type": "string", "enum": ["fast", "verified", "judged"], "description": "Default 'judged' (Worker + Code Verifier + Cross-Host Judge)."},
                         "output_format": {"type": "string", "enum": ["json", "brief"]},
-                        "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
+                        "prefer_node": {"type": "string", "enum": ["auto", "vllm", "ollama"]},
                         "explicit_model": {"type": "string"},
                         "allow_swap": {"type": "boolean"},
                         "async_job": {"type": "boolean", "description": "Run detached and return `job_id` for strict-timeout clients."},
@@ -408,7 +410,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                         "paths": {"type": "array", "items": {"type": "string"}, "description": "Optional path filters."},
                         "focus": {"type": "string", "description": "Optional review focus (e.g. concurrency, security, Unreal rules)."},
                         "rigor": {"type": "string", "enum": ["fast", "verified", "judged"], "description": "Default 'judged'."},
-                        "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
+                        "prefer_node": {"type": "string", "enum": ["auto", "vllm", "ollama"]},
                         "async_job": {"type": "boolean"},
                     },
                     "additionalProperties": False,
@@ -419,13 +421,13 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
             ToolDef(
                 name="worker_batch_map",
                 tier="read",
-                description="Semaphore-paced dual-GPU parallel map-reduce across spark-0452 (2 slots) and nimopc (1 slot) simultaneously over up to 50 files.",
+                description="Semaphore-paced dual-GPU parallel map-reduce across configured vLLM and Ollama nodes simultaneously over up to 50 files.",
                 input_schema={
                     "type": "object",
                     "properties": {
                         "paths": {"type": "array", "items": {"type": "string"}},
                         "task_prompt": {"type": "string"},
-                        "concurrency": {"type": "integer", "description": "1..4 (default 3: 2 spark + 1 nimopc)."},
+                        "concurrency": {"type": "integer", "description": "1..4 (default 3, paced by configured node concurrency)."},
                         "output_format": {"type": "string", "enum": ["brief", "json"]},
                         "max_lines_per_file": {"type": "integer"},
                         "async_job": {"type": "boolean"},
@@ -451,7 +453,7 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                         "verify_cwd": {"type": "string"},
                         "max_repairs": {"type": "integer"},
                         "rigor": {"type": "string", "enum": ["verified", "judged"]},
-                        "prefer_node": {"type": "string", "enum": ["auto", "spark", "nimopc"]},
+                        "prefer_node": {"type": "string", "enum": ["auto", "vllm", "ollama"]},
                         "async_job": {"type": "boolean"},
                     },
                     "required": ["target_path", "spec"],
@@ -478,13 +480,13 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                 fn=lambda a: _maybe_async("worker_run_evals", a),
             ),
             ToolDef(
-                name="worker_swap_spark_model",
+                name="worker_swap_vllm_model",
                 tier="destructive",
-                description="Hot-swap the 80GB resident vLLM model on spark-0452 (:8099) with forgiving 600-900s `/health` polling (`full` mode only). Call without `confirmation_token` first, get human approval, then pass `confirmation_token`.",
+                description="Hot-swap the resident vLLM model via a vLLM gateway `/health` endpoint with forgiving 600-900s polling (`full` mode only). Call without `confirmation_token` first, get human approval, then pass `confirmation_token`.",
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "model_id": {"type": "string", "description": "Target catalog model ID on spark-0452."},
+                        "model_id": {"type": "string", "description": "Target catalog model ID on the vLLM endpoint."},
                         "timeout_seconds": {"type": "integer", "description": "Swap readiness timeout (360..1200, default 900s)."},
                         "async_job": {"type": "boolean", "description": "Run swap in background job so client never times out."},
                         "confirmation_token": {"type": "string", "description": "Single-use confirmation token after human approval."},
@@ -500,15 +502,15 @@ def build_pack_tools(mode: str, confirms: ConfirmationStore, coordinator: GpuWor
                         {
                             "ok": True,
                             "status": "confirmation_required",
-                            "summary": f"Hot-swap spark-0452 (:8099) resident vLLM model to `{a.get('model_id')}` (up to 6-15 min reload).",
-                            "confirmation_token": confirms.issue("swap_spark_model", a),
+                            "summary": f"Hot-swap resident vLLM model to `{a.get('model_id')}` (up to 6-15 min reload).",
+                            "confirmation_token": confirms.issue("swap_vllm_model", a),
                             "expires_in_seconds": 120,
                         }
                         if not str(a.get("confirmation_token") or "").strip()
                         else (
                             {"ok": False, "error": err, "violations": [err]}
-                            if (err := confirms.consume(str(a.get("confirmation_token") or ""), "swap_spark_model", a))
-                            else _maybe_async("worker_swap_spark_model", a)
+                            if (err := confirms.consume(str(a.get("confirmation_token") or ""), "swap_vllm_model", a))
+                            else _maybe_async("worker_swap_vllm_model", a)
                         )
                     )
                 ),

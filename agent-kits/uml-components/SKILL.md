@@ -1,5 +1,5 @@
 ---
-name: sdlc-uml-components
+name: uml-components
 description: >-
   Use manually to generate a UML 2.5 Lollipop and Socket component diagram with
   archetype icons, trust and transaction overlays, typed seam payloads, and
@@ -8,7 +8,7 @@ disable-model-invocation: true
 user-invocable: true
 ---
 
-# SDLC Visual Companion: Modern UML 2 Component Diagram (`sdlc-uml-components`)
+# Modern UML 2 Component Diagram (`uml-components`)
 
 ## Core Purpose
 Generate an authentic **UML 2.5 Component Diagram ("Lollipop & Socket")** upgraded with modern visual clarity. Pair exact **Provided (`—o`)**, **Required (`—C`)**, **Assembly (`—o(—`)**, and **Port** contracts with inline SVG archetype icons, **gray-area operational overlays** (trust walls, secret barriers, transaction halos, sync vs. async wires, seam payload chips), and interactive **Live-vs-Fake provider snap-swap**.
@@ -20,13 +20,13 @@ Generate an authentic **UML 2.5 Component Diagram ("Lollipop & Socket")** upgrad
 - **Authentic UML 2.5 Semantics Only:** Never draw random arrow soup. Every interface contract must separate **Provider (`—o` Lollipop)** from **Consumer (`—C` Socket)** at an **Assembly Connector (`—o(—`)**. Never invent fake interfaces for intentional direct calls—use dashed `- - -> «use»` arrows honestly.
 - **Visible Dependency Direction:** Pure domain core components must never point outward to infrastructure or entry surfaces. Flag any architectural dependency violation in red.
 - **Folder-Free Logical Subsystems:** Group `«component»` nodes by logical subsystem or layer—never by repository directory paths.
-- **Concrete Grounding Only:** Ground every component, interface, payload, trust wall, and transaction boundary in observed code or locked Stage 2/4 specifications.
+- **Concrete Grounding Only:** Ground every component, interface, payload, trust wall, and transaction boundary in observed code or locked architecture/slice design specifications.
 - **Zero External CDNs & 100% Portable:** Embed all SVG icons inline via `<defs><symbol>` and use zero external scripts or stylesheets. Support standalone offline Light/Dark viewing and host-themed side-pane rendering from the same file.
 
 ---
 
 ## Upstream Context Recovery (Fresh Chat Safe)
-1. Read locked SDLC artifacts from disk first: `architecture.md`, workspace agent instructions (e.g., `AGENTS.md`), relevant ADRs (`docs/adr/`), and the target Stage 4 design (`docs/engineering-design.md` or `docs/features/F0X/inc-0Y-*.md`) or source scope.
+1. Read locked design artifacts from disk first: `architecture.md`, workspace agent instructions (e.g., `AGENTS.md`), relevant ADRs (`docs/adr/`), and the target slice design (`docs/slices/slice-0Y-*.md`, `docs/design-*.md`, or `docs/engineering-design.md`) or source scope.
 2. Load bundled references progressively as needed:
    - [`references/uml2-lollipop-socket-notation.md`](./references/uml2-lollipop-socket-notation.md) — UML 2.5 symbols, laws, gray-area overlays, and breakage-note rules *(Steps 1–4)*.
    - [`references/svg-icon-and-layout-spec.md`](./references/svg-icon-and-layout-spec.md) — Inline SVG archetype icon `<symbol>` library, exact Lollipop/Socket arc geometry, snap-swap animation, and orthogonal routing *(Step 5 `svg-html`)*.

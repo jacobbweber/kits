@@ -1,66 +1,81 @@
 ---
 name: design-canvas
 description: >-
-  Interactive visual architecture and component-seam mapper for any codebase,
-  feature spec, or PR diff. Separates conceptual layers (WHY components exist and
-  HOW puzzle-piece contracts snap together) from repo folder scaffolding (WHERE
-  files live on disk), distinguishes Design (contracts/rules/shapes) from
-  Engineering (plumbing/I/O/UI), traces real end-to-end flows, exposes what breaks
-  if a piece is removed, and renders either a self-contained interactive HTML
-  canvas or a native Obsidian .canvas (JSON Canvas 1.0) file.
+  Use manually to project a slice design, implemented slice, or PR diff
+  onto an interactive HTML or Obsidian JSON Canvas 1.0 learning canvas separating
+  conceptual layers from repo folders. Not for UML 2 diagrams.
+disable-model-invocation: true
 user-invocable: true
 ---
 
-# Design Canvas: Visual Architecture & Seam Mapper (`design-canvas`)
+# Design & Engineering Canvas (`design-canvas`)
 
 ## Core Purpose
-Cut cognitive load when designing, reviewing, or learning a feature or increment. Instead of forcing a human to decode nested repository folders or long file diffs, project the exact components into a **spatial visual canvas** showing **why each piece exists**, **how contracts snap together like puzzle pieces**, **which pieces are Design vs. Engineering**, and **what breaks if a piece is skipped**.
+Cut cognitive load during tactical design (`harden-slice`), implementation (`build-and-verify`), and PR reviews. Project one slice design or diff onto an interactive **mental-model learning canvas** that separates conceptual layers (**WHY**) from a toggleable repo folder scaffold (**WHERE**). Filter **Design** contracts vs. **Engineering** plumbing, trace end-to-end flows, and inspect **What Breaks Without It?** notes beside code snippets.
 
 ---
 
-## Hard Rules
-- **Never Edit Application Source Code:** Only inspect specs/code/diffs read-only and generate the visual canvas output file (`.html` or `.canvas`).
-- **Separate WHY From WHERE:** Group the main canvas strictly by **conceptual architectural layers** (not directory trees). Place the **Repo Folder Scaffold** in a separate toggleable side column linked to the canvas so folders stay clearly framed as a storage cabinet.
-- **Concrete Grounding Only:** Every node must correspond to a real observed file/symbol (from existing code/diff) or an explicitly labeled **Projected** piece (from a Stage 4 spec or planned increment). Never invent ungrounded mystery boxes.
-- **75–90% Simplified Technical English (STE):** Keep card summaries, breakage explanations, and flow narratives crisp, active-voice, and scannable.
+## Distinct Role vs. `uml-components`
 
----
-
-## Input Scopes & Output Renderers
-
-Auto-detect from the user's request (or accept explicit flags):
-
-| Axis | Options | When to Use |
+| Visual Companion | Owns | Do Not Use For |
 | :--- | :--- | :--- |
-| **Input Scope** | **`spec`** *(pre-code design)* · **`diff`** *(PR/commit review)* · **`code`** *(existing module)* | Works before coding (from a design doc), during PR review, or while onboarding onto an existing feature. |
-| **Output Format** | **`html`** *(Default — interactive explorer)* · **`obsidian`** *(JSON Canvas 1.0 `.canvas`)* | Use `html` for interactive filtering, flow tracing, and C#/TS/Python/PS code previews; use `obsidian` for freeform spatial boards in Obsidian. |
+| **`design-canvas`** *(This Skill)* | Mental-model comprehension: Conceptual Layers vs. toggleable **Repo Folder Scaffold**, `Design` vs. `Engineering` filter, **End-to-End Flow Tracer**, Productive Failure notes, projected/real code snippets (`html`, `obsidian`). | Formal UML 2 Lollipop/Socket notation, Trust/Secret walls, DB-Tx halos, or PlantUML exports. |
+| **`uml-components`** *(Sibling Skill)* | Formal UML 2.5 Component Diagrams: Provided (`—o`) / Required (`—C`) / Assembly connectors, Ports, Trust & Tx overlays, Live-vs-Fake snap-swap (`svg-html`, `plantuml`, `markdown`). | Repo folder trees, Design-vs-Engineering filters, or step-by-step flow narratives. |
 
 ---
 
-## Five-Step Distillation Protocol
+## Hard Engineering Locks
+- **Manual-Only & Strictly Read-Only on App Code:** Never edit application source files or locked SDLC specs. Read upstream artifacts and write only the requested visual canvas file (`.html` or `.canvas`).
+- **Separate WHY From WHERE:** Group the center canvas strictly by **conceptual architectural layers**—never by disk directory paths. Keep the **Repo Folder Scaffold** in a toggleable left panel synced 1-to-1 with the canvas.
+- **Concrete Grounding Only:** Map every node to an observed file/symbol or an explicitly tagged `projected` piece from slice design docs (`docs/slices/slice-0Y-*.md`, `docs/design-*.md`, or `docs/engineering-design.md`).
+- **Zero External CDNs & 100% Portable:** Use zero external scripts, stylesheets, or web fonts. Support standalone offline Light/Dark viewing and host side-pane theming from one unified CSS token sheet.
+- **Deterministic Validation Gate:** Resolve `scripts/validate_canvas.py` relative to this skill's own installed directory (`<skill-dir>/scripts/validate_canvas.py`) and run `python <skill-dir>/scripts/validate_canvas.py <output-file> --strict` (or `python3`) before finishing; fix every error until exit code `0`.
 
-### 1. Gather Scope & Identify Native Layers *(Read-Only)*
-Inspect the target design spec, PR diff, or existing feature files. Identify the repository's **actual architectural layers** (e.g., `Entry / Web`, `Application / Coordination`, `Core / Pure Logic`, `Infrastructure / Adapters`, or `Public / Private` scripts)—never force one architecture onto a codebase that uses another. See [`references/component-and-seam-taxonomy.md`](./references/component-and-seam-taxonomy.md).
+---
 
-### 2. Extract Components & Classify `Design` vs. `Engineering`
-Break the slice into **6–16 meaningful components** (projected or real file pieces) and tag every node:
-- **`Design` *(Dashed Border — Contracts, Rules & Shapes)*:** Interfaces/seams, DTOs, config records, domain constants, pure business rules, and entity/schema contracts (*WHAT must exist and how boundaries connect*).
-- **`Engineering` *(Solid Border — Plumbing, I/O & UI)*:** HTTP clients, token caches, DB context/migrations, fakes/simulators, DI/factory wiring, query services, background job handlers, endpoints, and UI screens (*HOW contracts are fulfilled*).
+## Upstream Context Recovery (Fresh Chat Safe)
+1. Read locked upstream design artifacts from disk first: `architecture.md`, workspace agent instructions (e.g., `AGENTS.md`), relevant ADRs (`docs/adr/`), and the target slice design (`docs/slices/slice-0Y-*.md`, `docs/design-*.md`, or `docs/engineering-design.md`) or PR diff/code scope.
+2. Load bundled references progressively as needed:
+   - [`references/component-and-seam-taxonomy.md`](./references/component-and-seam-taxonomy.md) — `Design` vs. `Engineering` rubric, 4 architecture layouts, seam criteria, and failure-note rules *(Steps 1–3)*.
+   - [`references/html-canvas-blueprint.md`](./references/html-canvas-blueprint.md) — Zero-CDN dual-theme CSS, embedded JSON schema, focused SVG connector overlay, and safe HTML escaping *(Step 5 `html`)*.
+   - [`references/obsidian-json-canvas-spec.md`](./references/obsidian-json-canvas-spec.md) — Strict JSON Canvas 1.0 schema, z-index ordering, and non-overlapping coordinate math for `6–18` nodes *(Step 5 `obsidian`)*.
+   - `python <skill-dir>/scripts/validate_canvas.py --help` — Deterministic integrity validator located inside this skill's `scripts/` directory *(Step 5; use `python3` if `python` is unavailable)*.
 
-### 3. Map Puzzle-Piece Seams & Failure Modes *(Productive Failure)*
-For every node, record:
-- **Upstream (`plugsFrom`) & Downstream (`plugsTo`):** Exact clickable seams showing what plugs into what. Highlight the **2–4 key inter-layer contract seams** as interlocking `🧩` pills between layer containers.
-- **Why It Exists:** 1–2 plain-English sentences tied to a real architectural boundary.
-- **What Breaks Without It:** One concrete, realistic failure mode (silent leak, stale URL, blank screen, race condition, broken offline test) if that piece is deleted or skipped.
-- **Code Snippet:** Concise 8–22 line real or projected code snippet showing the actual contract or implementation shape.
+---
 
-### 4. Author 1–3 End-to-End Flow Traces
-Define 1–3 concrete user/system journeys (e.g., *Flow 1: Happy-Path Read*, *Flow 2: Async Write / Retry*, *Flow 3: Connection Test*) as ordered node lists with 1-line step narratives proving how a real data packet moves across seams.
+## Scope & Renderer Options
 
-### 5. Render & Verify Canvas Output
-- **For `html`:** Follow [`references/html-canvas-blueprint.md`](./references/html-canvas-blueprint.md) to output a single self-contained `.html` file with: Kind Filter (`All` / `Design` / `Engineering`), Toggleable Left **Repo Folder Scaffold** column, Clickable `🧩` Seam Pills, **Flow Tracer** with numbered step badges, and a sticky **Right Inspector Panel** (Why, Plugs Into, What Breaks, Code Preview).
-  - Use **Host-Themed mode** inside Antigravity artifacts (allowlisted Tailwind + semantic host CSS vars), OR **Standalone Offline mode** (embedded zero-CDN CSS + built-in Light/Dark toggle) for local browsers / VS Code / corporate networks.
-- **For `obsidian`:** Follow [`references/obsidian-json-canvas-spec.md`](./references/obsidian-json-canvas-spec.md) to emit valid JSON Canvas 1.0 with layer groups, color-coded `[Design]`/`[Eng]` cards, labeled seam edges, and an optional left folder column.
-- **Verify:** Confirm valid syntax (HTML/JS or JSON), zero broken node IDs in `plugsFrom`/`plugsTo`/`FLOWS`, and all file paths match the inspected repo/spec.
+| Axis | Options | Default |
+| :--- | :--- | :--- |
+| **Input Scope** | `spec` *(pre-code slice design)* · `diff` *(PR/commit changes)* · `code` *(implemented slice)* | Auto-detect from target |
+| **Output Format** | `html` *(zero-CDN interactive explorer)* · `obsidian` *(strict JSON Canvas 1.0 `.canvas`)* | `html` |
 
-*(See [`examples/worked-scenarios.md`](./examples/worked-scenarios.md) for three complete examples across specs, PR diffs, and Obsidian exports.)*
+---
+
+## Five-Step Protocol
+
+1. **Map Native Conceptual Layers:** Match the host app's real architectural containers (A-Frame, Clean/Hexagonal, Layered/MVC, or Automation/Scripts). Never mirror disk directory trees in the center canvas.
+2. **Extract `6–16` Pieces (Hard Max `18`) & Tag `Design` vs. `Engineering`:**
+   - **`Design` *(Dashed Border)*:** Interfaces, DTOs, config records, domain constants, pure rules, entity/schema contracts (*WHAT must exist*).
+   - **`Engineering` *(Solid Border)*:** HTTP/SDK clients, token caches, DB context/migrations, fakes, DI wiring, query/job services, endpoints, UI screens (*HOW it runs*).
+   - Tag each piece's input status (`projected`, `added`, `modified`, or `existing`) and sync every piece 1-to-1 into the Left Repo Folder Scaffold.
+3. **Wire Puzzle-Piece Seams, Failure Notes & Code Previews:**
+   - Record symmetric `plugsFrom` and `plugsTo` node IDs, **Why It Exists**, **What Breaks Without It?** (one concrete trigger and observable failure), and an `8–22` line real or projected code snippet.
+   - Promote the `2–4` key inter-layer contracts into clickable `🧩` seam pills between rows.
+4. **Build `1–3` End-to-End Flow Traces:** Define ordered node ID sequences with a matching 1-line narrative per step proving how a real request or background job crosses seams.
+5. **Render & Deterministically Verify:**
+   - **`html`:** Follow [`references/html-canvas-blueprint.md`](./references/html-canvas-blueprint.md). Embed the model inside `<script id="canvas-data" type="application/json">`, escape all rendered text, and include the toggleable focused SVG connector overlay.
+   - **`obsidian`:** Follow [`references/obsidian-json-canvas-spec.md`](./references/obsidian-json-canvas-spec.md). Emit all `group` nodes before child `text` cards using deterministic non-overlapping coordinates.
+   - Run `python <skill-dir>/scripts/validate_canvas.py <output-path> --strict` (or `python3`, resolving `<skill-dir>` from this skill's installed path) and resolve all reported errors until exit code `0`.
+
+---
+
+## Red Flags & Common Rationalizations
+
+| Predictable Shortcut | Why It Breaks Comprehension or Reliability | Required Action |
+| :--- | :--- | :--- |
+| *"Group center canvas boxes by repo folders."* | Collapses WHY into WHERE and hides architectural layering. | Group center by conceptual layers; keep disk paths in the toggleable Left Folder Scaffold. |
+| *"Load Tailwind or icon fonts from a CDN."* | Fails offline and behind corporate firewalls. | Embed zero-CDN vanilla CSS using the unified offline + host token sheet. |
+| *"Skip `validate_canvas.py` because the output looks valid."* | Dangling IDs, z-index inversions, or overlapping Obsidian groups fail silently. | Always run `python <skill-dir>/scripts/validate_canvas.py <output> --strict` to exit code `0`. |
+| *"Write 'harder to maintain' for breakage notes."* | Gives readers zero actionable failure intuition. | Name the exact silent bug, outage, secret leak, or blank screen and its trigger. |
+| *"Add UML Lollipops/Sockets or Trust/Tx halos here."* | Blurs visual companion roles and spikes cognitive load. | Route formal UML 2 interface, trust, and transaction diagrams to `uml-components`. |

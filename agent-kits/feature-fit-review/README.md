@@ -31,4 +31,4 @@ Copy this folder into your agent's skill directory (the agent finds it by its `S
 ## Works well with
 
 - `codebase-xray` — run `trace` first if you do not know the closest existing feature.
-- `sdlc-change` or `sdlc-backlog` — run after this skill, on the corrected draft.
+- `assess-architecture` or `slice-work` — run after this skill, on the corrected draft.
