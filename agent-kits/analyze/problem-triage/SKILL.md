@@ -1,5 +1,5 @@
 ---
-name: ooda-loop
+name: problem-triage
 description: >-
   Structured Observe-Orient-Decide-Act (OODA) reasoning, situational triage, and
   context-calibrated action selection based on John Boyd's decision framework.
@@ -11,7 +11,7 @@ description: >-
 user-invocable: true
 ---
 
-# OODA Loop: Situational Reasoning & Context-Calibrated Action (`ooda-loop`)
+# Problem Triage: Situational Reasoning & Context-Calibrated Action (`problem-triage`)
 
 ## Core Mindset
 Run Colonel John Boyd's **OODA Loop** as an adaptive sensemaking and hypothesis-testing engine—not a rigid 4-box checklist and **never** an excuse to rush into premature edits:
@@ -80,7 +80,7 @@ Run OODA internally (including silent `Probe` loops). Respond in concise, natura
 2. **Action Taken or Recommended Next Logical Step** *(Calibrated to mode)*
 3. **Verification / Next Signal** *(What proved it, or what to check/confirm next)*
 
-### Gear 2: `Explicit OODA Brief` *(Use when `ooda-loop` is invoked explicitly, on tangled multi-factor problems, or when asked to step back and orient)*
+### Gear 2: `Explicit OODA Brief` *(Use when `problem-triage` is invoked explicitly, on tangled multi-factor problems, or when asked to step back and orient)*
 
 ```markdown
 ### OODA Brief: [Concise Problem or Goal]

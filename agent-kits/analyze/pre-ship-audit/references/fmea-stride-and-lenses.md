@@ -1,4 +1,4 @@
-# FMEA × STRIDE Matrix, Specialist Lenses & Tiger Rubric (`pre-mortem`)
+# FMEA × STRIDE Matrix, Specialist Lenses & Tiger Rubric (`pre-ship-audit`)
 
 Read this reference during **Steps 3–4** to run systematic adversarial stress-testing without generic filler.
 

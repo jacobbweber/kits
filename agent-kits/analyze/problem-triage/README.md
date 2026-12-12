@@ -1,4 +1,4 @@
-# OODA Loop: Situational Reasoning & Context-Calibrated Action (`ooda-loop`)
+# Problem Triage: Situational Reasoning & Context-Calibrated Action (`problem-triage`)
 
 A portable, progressive-disclosure **Agent Skill** adapting Colonel John Boyd's authentic **OODA Loop** (*Observe → Orient → Decide → Act*) for AI agents, coding assistants, research workflows, debugging, incident triage, and technical strategy.
 
@@ -8,7 +8,7 @@ Most AI agent loops (such as raw **ReAct**) suffer from two opposite failure mod
 1. **Execution Bias (`Act = Mutate`):** Jumping straight from surface symptoms to unrequested file edits, speculative fixes ("shotgun debugging"), or high-blast-radius commands without first orienting on root causes or user intent.
 2. **Passive Indecision:** When told *not* to edit code prematurely, swinging to vague summaries (*"Here are some thoughts—let me know what you'd like to do!"*) without ever determining what the concrete next action should be.
 
-`ooda-loop` fixes both by separating **Action Clarity** (*always* determining the highest-leverage next logical step) from **Action Execution Mode** (*calibrating how `Act` manifests based on what OODA is being used for*).
+`problem-triage` fixes both by separating **Action Clarity** (*always* determining the highest-leverage next logical step) from **Action Execution Mode** (*calibrating how `Act` manifests based on what OODA is being used for*).
 
 ---
 
@@ -29,7 +29,7 @@ During **Decide**, the skill evaluates **User/Domain Intent × Epistemic Certain
 ## Package Contents
 
 ```text
-ooda-loop/
+problem-triage/
 ├── README.md                                    # Overview, installation & optional helper prompts (this file)
 ├── SKILL.md                                     # Self-contained Agent Skill (4-phase protocol, 5 Act modes, cadences, loop hygiene)
 ├── examples/
@@ -46,11 +46,11 @@ ooda-loop/
 Copy this self-contained skill folder into your target environment (no separate `.prompt.md` files needed):
 
 - **Antigravity / `.agents`-compatible tools:**
-  Copy `ooda-loop/` into `.agents/skills/ooda-loop/` (workspace) or `~/.agents/skills/ooda-loop/` (global).
+  Copy `problem-triage/` into `.agents/skills/problem-triage/` (workspace) or `~/.agents/skills/problem-triage/` (global).
 - **VS Code / GitHub Copilot:**
-  Copy `ooda-loop/` into `.github/skills/ooda-loop/`.
+  Copy `problem-triage/` into `.github/skills/problem-triage/`.
 - **Claude Code / Cursor:**
-  Copy `ooda-loop/` into `.claude/skills/ooda-loop/` or `.cursor/skills/ooda-loop/`.
+  Copy `problem-triage/` into `.claude/skills/problem-triage/` or `.cursor/skills/problem-triage/`.
 
 ---
 
@@ -63,13 +63,13 @@ Copy this self-contained skill folder into your target environment (no separate 
 
 ## Optional Helper Prompts (Copy-Paste Reference Starters)
 
-Invoke via `/ooda-loop` or paste directly into chat:
+Invoke via `/problem-triage` or paste directly into chat:
 
 - **Exploratory / Next-Step Triage (`explore` → `Surface`):**
-  `"Use ooda-loop (explore) to investigate why webhook retries are duplicating orders and surface our prioritized next steps—don't edit code yet."`
+  `"Use problem-triage (explore) to investigate why webhook retries are duplicating orders and surface our prioritized next steps—don't edit code yet."`
 - **Break Out of a Stalled Debugging Loop (`triage`):**
-  `"Use ooda-loop (triage) with an Explicit OODA Brief: we bumped connection pool size twice and checkout still hangs under load. Step back, challenge our assumptions, and orient."`
+  `"Use problem-triage (triage) with an Explicit OODA Brief: we bumped connection pool size twice and checkout still hangs under load. Step back, challenge our assumptions, and orient."`
 - **Architecture & Decision Documentation (`plan` → `Document`):**
-  `"Use ooda-loop (plan) to evaluate whether we should split worker queues by tenant and document the recommended path in an ADR."`
+  `"Use problem-triage (plan) to evaluate whether we should split worker queues by tenant and document the recommended path in an ADR."`
 - **High-Stakes Operational Gate (`Propose & Gate`):**
-  `"Use ooda-loop to inspect stuck migration locks and stage the exact safe recovery steps for my approval before running anything."`
+  `"Use problem-triage to inspect stuck migration locks and stage the exact safe recovery steps for my approval before running anything."`

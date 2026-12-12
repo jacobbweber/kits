@@ -1,6 +1,6 @@
 # Worked OODA Loop Scenarios: Context-Calibrated `Act` in Practice
 
-These four end-to-end scenarios demonstrate how `ooda-loop` maintains **100% Action Clarity** while dynamically shifting **what `Act` means** (`Probe`, `Surface`, `Document`, `Propose & Gate`, `Execute`) based on the context of use.
+These four end-to-end scenarios demonstrate how `problem-triage` maintains **100% Action Clarity** while dynamically shifting **what `Act` means** (`Probe`, `Surface`, `Document`, `Propose & Gate`, `Execute`) based on the context of use.
 
 ---
 
@@ -30,7 +30,7 @@ These four end-to-end scenarios demonstrate how `ooda-loop` maintains **100% Act
 ## Scenario 2: Strategic & Architectural Planning (`Probe` → `Document`)
 
 **User Prompt:**
-> *"/ooda-loop plan Our monolithic webhook receiver is dropping bursts above 500 req/s. Map out the right architectural path in `docs/adr/004-webhook-ingestion.md`."*
+> *"/problem-triage plan Our monolithic webhook receiver is dropping bursts above 500 req/s. Map out the right architectural path in `docs/adr/004-webhook-ingestion.md`."*
 
 **Calibrated OODA Execution:**
 1. *Internal `Probe`:* Inspects current webhook route handler (`src/api/webhooks.ts`) and existing ADRs (`docs/adr/`). Finds synchronous Stripe/GitHub signature verification + synchronous Postgres + outbound Slack HTTP calls inside the request thread.
@@ -43,7 +43,7 @@ These four end-to-end scenarios demonstrate how `ooda-loop` maintains **100% Act
 ## Scenario 3: High-Blast-Radius Operations (`Orient` → `Propose & Gate`)
 
 **User Prompt:**
-> *"/ooda-loop Production `orders` table disk usage hit 88%. Clean up old `webhook_events` rows so we don't page tonight."*
+> *"/problem-triage Production `orders` table disk usage hit 88%. Clean up old `webhook_events` rows so we don't page tonight."*
 
 **Why Naive Agents Fail:** Running `DELETE FROM webhook_events WHERE created_at < ...` directly—which in Postgres holds long row locks, bloats dead tuples without freeing OS disk space (`VACUUM FULL` locks tables!), and spikes WAL replication lag!
 

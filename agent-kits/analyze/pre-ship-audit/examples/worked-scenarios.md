@@ -1,6 +1,6 @@
-# Worked Scenarios: `pre-mortem` in Action
+# Worked Scenarios: `pre-ship-audit` in Action
 
-Three realistic adversarial stress tests showing how `pre-mortem` hunts concrete failures across design docs, infrastructure scripts, and live demos—without editing files.
+Three realistic adversarial stress tests showing how `pre-ship-audit` hunts concrete failures across design docs, infrastructure scripts, and live demos—without editing files.
 
 ---
 

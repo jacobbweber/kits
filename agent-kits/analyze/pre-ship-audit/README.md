@@ -1,4 +1,4 @@
-# Pre-Mortem (`pre-mortem`)
+# Pre-Ship Audit (`pre-ship-audit`)
 
 A strictly **read-only adversarial pre-ship stress test skill** combining **Gary Klein's Prospective Hindsight (Pre-Mortem Obituary)**, **FMEA reliability analysis**, **STRIDE security threat modeling**, and **Tiger / Paper Tiger / Elephant triage**.
 
@@ -8,7 +8,7 @@ A strictly **read-only adversarial pre-ship stress test skill** combining **Gary
 
 Standard code and design reviews suffer from politeness and confirmation bias—everyone defends what they just built. Waiting for production or a live demo to expose broken assumptions is expensive.
 
-`pre-mortem` gives you **controlled Productive Failure upfront**:
+`pre-ship-audit` gives you **controlled Productive Failure upfront**:
 - **Assumes failure already happened:** Writes a crisp failure obituary first to break confirmation bias.
 - **Dual-lens attack (`FMEA × STRIDE`):** Hunts both accidental operational failures (mid-flight crashes, empty-data fail-open, open DB transactions) and security/blast-radius failures (secret leaks, auth bypass, over-privileged identities).
 - **Zero checklist noise:** Separates real blockers (**Tigers**) from low-risk distractions (**Paper Tigers**) and unspoken organizational traps (**Elephants**), ending with a clear `GO` / `GO WITH MITIGATIONS` / `NO-GO` verdict.
@@ -29,7 +29,7 @@ Standard code and design reviews suffer from politeness and confirmation bias—
 ## Package Contents
 
 ```text
-pre-mortem/
+pre-ship-audit/
 ├── README.md                                  # Overview, installation & optional helper prompts (this file)
 ├── SKILL.md                                   # Self-contained Agent Skill (Read-only lock, 4 lenses, 4-step adversarial protocol)
 ├── references/
@@ -46,23 +46,23 @@ pre-mortem/
 Copy this self-contained skill folder into your target environment (no separate `.prompt.md` files needed):
 
 - **Antigravity / `.agents`-compatible tools:**
-  Copy `pre-mortem/` into `.agents/skills/pre-mortem/` (workspace) or `~/.agents/skills/pre-mortem/` (global).
+  Copy `pre-ship-audit/` into `.agents/skills/pre-ship-audit/` (workspace) or `~/.agents/skills/pre-ship-audit/` (global).
 - **VS Code / GitHub Copilot:**
-  Copy `pre-mortem/` into `.github/skills/pre-mortem/`.
+  Copy `pre-ship-audit/` into `.github/skills/pre-ship-audit/`.
 - **Claude Code / Cursor:**
-  Copy `pre-mortem/` into `.claude/skills/pre-mortem/` or `.cursor/skills/pre-mortem/`.
+  Copy `pre-ship-audit/` into `.claude/skills/pre-ship-audit/` or `.cursor/skills/pre-ship-audit/`.
 
 ---
 
 ## Optional Helper Prompts (Copy-Paste Reference Starters)
 
-Invoke via `/pre-mortem` or paste directly into chat:
+Invoke via `/pre-ship-audit` or paste directly into chat:
 
-- **Before Locking an Architecture or Stage 4 Design (`design`):**
-  `"Use pre-mortem (design) in read-only mode to attack [doc/increment path]—assume it failed in production and surface the Tigers, Paper Tigers, Elephants, and Verdict."`
+- **Before Locking an Architecture or Slice Design (`design`):**
+  `"Use pre-ship-audit (design) in read-only mode to attack [doc/slice path]—assume it failed in production and surface the Tigers, Paper Tigers, Elephants, and Verdict."`
 - **Before Merging a Pull Request (`pr`):**
-  `"Use pre-mortem (pr) to stress-test my current git diff for empty-input fail-open bugs, race conditions, partial failure cleanup, and secret leaks."`
+  `"Use pre-ship-audit (pr) to stress-test my current git diff for empty-input fail-open bugs, race conditions, partial failure cleanup, and secret leaks."`
 - **Before Running an Infra or Cleanup Change (`infra`):**
-  `"Use pre-mortem (infra) to stress-test [Terraform plan / script] for destructive blast radius, credential edge cases, and 2 AM rollback traps."`
+  `"Use pre-ship-audit (infra) to stress-test [Terraform plan / script] for destructive blast radius, credential edge cases, and 2 AM rollback traps."`
 - **Before a High-Stakes Live Demo (`demo`):**
-  `"Use pre-mortem (demo) to review my demo flow and local/staging setup—what is most likely to break on screen or trip me up in executive Q&A?"`
+  `"Use pre-ship-audit (demo) to review my demo flow and local/staging setup—what is most likely to break on screen or trip me up in executive Q&A?"`

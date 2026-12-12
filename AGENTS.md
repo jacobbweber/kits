@@ -12,29 +12,35 @@ Read and follow these rules before adding, moving, organizing, or refactoring an
 
 ---
 
-## 2. Fixed 4-Bucket Root & Uniform 2-Level Depth *(Non-Negotiable)*
+## 2. Fixed 4-Bucket Root & Purpose-Sorted `agent-kits/`
 
-Every kit lives at **exact 2-level depth**: `kits/<bucket>/<kit-name>/`—sorted strictly by **where and how the kit is installed or consumed**, never by subject matter ("AI vs. engineering") or internal file format:
+`kits/` keeps **4 fixed top-level buckets** sorted strictly by **where and how each kit is installed or consumed**, never by internal file format:
 
 ```text
 kits/
 ├── AGENTS.md          # AI intake & boundary rules (this file)
 ├── README.md          # 5-Second Sorting Test & master catalog
-├── mcp-packs/         # 1. MCP backend servers & MCP pack tooling
-├── agent-kits/        # 2. Agent skills, multi-skill suites, plugins & portable personas
-├── scaffolds/         # 3. Host workspace & Git repository starter skeletons / config packs
-└── guides/            # 4. Human-first engineering field guides, playbooks & desk cards
+├── mcp-packs/         # 1. MCP backend servers & MCP pack tooling (2-level: mcp-packs/<kit>/)
+├── agent-kits/        # 2. Agent skills, suites & personas (4 purpose buckets: agent-kits/<purpose>/<kit>/)
+│   ├── build/         #    Shaping, slicing, coding, isolating & testing software
+│   ├── analyze/       #    Inspecting, diagnosing, stress-testing & framing decisions before acting
+│   ├── learn/         #    Visually understanding systems, studying media & explaining ideas
+│   └── agent-craft/   #    Building, configuring & improving AI agents, skills, rules & MCP tools
+├── scaffolds/         # 3. Host workspace & Git repository starter skeletons (2-level: scaffolds/<kit>/)
+└── guides/            # 4. Human-first engineering field guides & desk cards (2-level: guides/<kit>/)
 ```
 
 ### The 5-Second Sorting Test
 When adding or placing any kit, run down this checklist from `1` to `4` and stop at the **first "Yes"**:
 
 1. **Does it run as (or scaffold/manage) an MCP backend server / capability pack?** → **`mcp-packs/<kit-name>/`**
-2. **Do I load it into an AI harness (`~/.gemini`, `.agents/`, `.claude/`, system prompt) to give an agent a workflow, skill, plugin, or persona?** → **`agent-kits/<kit-name>/`**
+2. **Do I load it into an AI harness (`~/.gemini`, `.agents/`, `.claude/`, system prompt) to give an agent a workflow, skill, plugin, or persona?** → **`agent-kits/<purpose>/<kit-name>/`**
+   - Pick `<purpose>` by **what you are trying to DO** (`build`, `analyze`, `learn`, or `agent-craft`).
+   - *Note:* Purpose folders are **browsing buckets in `kits/` only**—when installing into `.agents/skills/<skill-name>/`, copy the inner skill folder flat.
 3. **Do I stamp/copy its files onto a host filesystem or Git repository to bootstrap folder structure, `.github/` hygiene, or boilerplate?** → **`scaffolds/<kit-name>/`**
 4. **Is it a human-first field guide, reference handbook, or desk card meant primarily for people to read?** → **`guides/<kit-name>/`**
 
-- **Do NOT invent new top-level folders or extra intermediate category layers** (`ai-toolkit/`, `skill-packages/`, `field-guides/`, etc.). Keep `kits/<bucket>/<kit-name>/` flat and predictable.
+- **Keep `mcp-packs/`, `scaffolds/`, and `guides/` strictly at 2-level depth (`kits/<bucket>/<kit-name>/`), and keep `agent-kits/` strictly at those 4 fixed purpose buckets (`build/`, `analyze/`, `learn/`, `agent-craft/`).** Do not invent new top-level folders or extra intermediate category layers.
 
 ---
 
@@ -59,6 +65,6 @@ When adding or placing any kit, run down this checklist from `1` to `4` and stop
 ## 5. AI Intake Checklist
 
 Whenever adding, upgrading, or renaming a kit:
-1. **Classify via the 5-Second Sorting Test** into `mcp-packs/`, `agent-kits/`, `scaffolds/`, or `guides/` at `kits/<bucket>/<kit-name>/`.
-2. **Sanitize & Polish:** Strip any personal/host-specific paths or identifiers, ensure a clear `README.md` (what it does, internal layout, copy/install commands), and validate `SKILL.md` frontmatter/links (`agent-kits/skill-forge/scripts/validate_skill.py`) when applicable.
+1. **Classify via the 5-Second Sorting Test** into `mcp-packs/<kit>/`, `agent-kits/<purpose>/<kit>/` (`build`, `analyze`, `learn`, `agent-craft`), `scaffolds/<kit>/`, or `guides/<kit>/`.
+2. **Sanitize & Polish:** Strip any personal/host-specific paths or identifiers, ensure a clear `README.md` (what it does, internal layout, copy/install commands), and validate `SKILL.md` frontmatter/links (`agent-kits/agent-craft/skill-builder/scripts/validate_skill.py`) when applicable.
 3. **Update the Catalog:** Add or update the kit's row in [`README.md`](./README.md).

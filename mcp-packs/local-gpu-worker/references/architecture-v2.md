@@ -126,7 +126,7 @@ Every state transition decrements `transitions_remaining` and the specific actio
 ### 5.1 Mode-Specific Worker Output Schemas (`ORIENT_JSON`)
 All `verified`/`judged` runs enforce strict JSON with evidence citations (`citations: [{file, line, quote}]`):
 
-- **`mode="ooda"`** (Translates `agent-kits/ooda-loop` into enforced code stages):
+- **`mode="ooda"`** (Translates `agent-kits/analyze/problem-triage` into enforced code stages):
   ```json
   {
     "observe_facts": [{"claim": "string", "file": "string", "line": 42, "quote": "verbatim >=8 non-space chars"}],

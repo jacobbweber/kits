@@ -1,5 +1,5 @@
 ---
-name: skill-forge
+name: skill-builder
 description: >-
   Architect, scaffold, harden, validate, and pressure-test portable AI agent
   skills. Use when creating a new SKILL.md package from scratch, refactoring a
@@ -9,7 +9,7 @@ description: >-
 user-invocable: true
 ---
 
-# Skill Forge: Portable Agent Skill Engineering (`skill-forge`)
+# Skill Builder: Portable Agent Skill Engineering (`skill-builder`)
 
 ## Core Purpose
 Design, validate, and stress-test **self-contained, tool-agnostic agent skills** that trigger reliably, protect context budgets through progressive disclosure, and hold up under real task pressure without vendor lock-in.

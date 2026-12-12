@@ -43,7 +43,7 @@ flowchart TD
     Coach -.-> HS
 ```
 
-*(Optional visual companions: if you also install standalone [`design-canvas`](../design-canvas/README.md) or [`uml-components`](../uml-components/README.md) from `agent-kits/`, invoke them manually right after `harden-slice` or `build-and-verify` whenever you want a visual seam diagram.)*
+*(Optional visual companions: if you also install standalone [`design-canvas`](../../learn/design-canvas/README.md) or [`uml-components`](../../learn/uml-components/README.md) from `agent-kits/learn/`, invoke them manually right after `harden-slice` or `build-and-verify` whenever you want a visual seam diagram.)*
 
 ---
 

@@ -1,5 +1,5 @@
 ---
-name: pre-mortem
+name: pre-ship-audit
 description: >-
   Strictly read-only adversarial pre-ship review skill combining Gary Klein's
   Pre-Mortem (prospective hindsight), FMEA reliability analysis, STRIDE security
@@ -10,7 +10,7 @@ description: >-
 user-invocable: true
 ---
 
-# Pre-Mortem: Adversarial Pre-Ship Stress Test (`pre-mortem`)
+# Pre-Ship Audit: Adversarial Stress Test (`pre-ship-audit`)
 
 ## Core Purpose
 Surface high-impact engineering, security, operational, and demo failures **before** you merge, deploy, or present—by assuming failure has already happened and working backward to expose the concrete wreckage while fixes are still cheap.
@@ -18,7 +18,7 @@ Surface high-impact engineering, security, operational, and demo failures **befo
 ---
 
 ## Hard Safety Locks
-- **Strictly Read-Only Reviewer:** Never edit code, specs, or configs during a pre-mortem. Deliver an adversarial audit report with minimal mitigations and let the human decide what to change.
+- **Strictly Read-Only Reviewer:** Never edit code, specs, or configs during a pre-ship audit. Deliver an adversarial audit report with minimal mitigations and let the human decide what to change.
 - **No Polite Hedging, No Generic Checklists:** Every finding must name an **exact trigger**, a **concrete failure chain (what actually breaks)**, and a **minimal actionable fix**. Never list generic advice (*"consider adding more monitoring"*).
 - **Signal Over Noise:** Separate true blockers (**Tigers**) from low-risk noise (**Paper Tigers**) and unspoken structural risks (**Elephants**).
 - **75–90% Simplified Technical English (STE):** Crisp active sentences and compact tables readable in minutes.

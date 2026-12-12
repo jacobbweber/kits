@@ -8,16 +8,20 @@ Portable, public-repo-safe stockpile of self-contained **MCP capability packs, A
 
 ## Directory Tree
 
-Every kit sits at a uniform **2-level path** (`kits/<bucket>/<kit-name>/`) sorted by **where and how you install or use it**—never split by topic ("AI vs. engineering") or internal file format:
+`kits/` keeps **4 top-level buckets** sorted by **where and how you install or use each kit** (`mcp-packs/`, `scaffolds/`, and `guides/` sit at uniform 2-level depth; `agent-kits/` groups skills cleanly into 4 purpose buckets):
 
 ```text
 kits/
-├── README.md          # 5-Second Sorting Test & master catalog (this file)
-├── AGENTS.md          # Atomic boundary, sanitization & intake rules for AI agents
-├── mcp-packs/         # MCP backend servers & pack tooling (+ bundled client plugins)
-├── agent-kits/        # Agent skills, multi-skill suites & portable personas
-├── scaffolds/         # Host filesystem & Git repository starter skeletons
-└── guides/            # Human-first engineering field guides & desk cards
+├── README.md              # 5-Second Sorting Test & master catalog (this file)
+├── AGENTS.md              # Atomic boundary, sanitization & intake rules for AI agents
+├── mcp-packs/             # MCP backend servers & pack tooling (+ bundled client plugins)
+├── agent-kits/            # Agent skills, suites & portable personas sorted by purpose
+│   ├── build/             # Shaping, slicing, coding, isolating & testing software
+│   ├── analyze/           # Inspecting, diagnosing, stress-testing & framing decisions
+│   ├── learn/             # Visualizing systems, studying media & explaining ideas
+│   └── agent-craft/       # Building, configuring & improving AI agents, skills & tools
+├── scaffolds/             # Host filesystem & Git repository starter skeletons
+└── guides/                # Human-first engineering field guides & desk cards
 ```
 
 ---
@@ -29,14 +33,14 @@ When creating or looking for a kit, run down this checklist from top to bottom a
 | # | Question | Bucket | Typical Copy / Install Target | Boundary Rule |
 | :---: | :--- | :--- | :--- | :--- |
 | **1** | **Does it run as (or scaffold/manage) an MCP backend server / capability pack?** | [`mcp-packs/`](./mcp-packs/) | `~/workshop/services/prod/mcp-hub/packs/<kit>/` *(+ `~/.gemini/config/plugins/` if it ships a client `plugin/`)* | Keep matching client `plugin/`, `SKILL.md`, and server `scripts/` together inside the same pack folder. |
-| **2** | **Do I load it into an AI harness (`~/.gemini`, `.agents/`, `.claude/`) to give an agent a workflow, skill, or persona?** | [`agent-kits/`](./agent-kits/) | `.agents/skills/<kit>/`, `~/.gemini/config/AGENTS.md`, or `~/.gemini/config/plugins/` | Self-contained (`SKILL.md` + `references/` + `scripts/`); zero `.prompt.md` wrapper shims. |
+| **2** | **Do I load it into an AI harness (`~/.gemini`, `.agents/`, `.claude/`) to give an agent a workflow, skill, or persona?** | [`agent-kits/`](./agent-kits/) *(`build/`, `analyze/`, `learn/`, `agent-craft/`)* | `.agents/skills/<kit>/`, `~/.gemini/config/AGENTS.md`, or `~/.gemini/config/plugins/` | Self-contained (`SKILL.md` + `references/` + `scripts/`); zero `.prompt.md` wrapper shims. Copy the inner skill folder flat when installing. |
 | **3** | **Do I stamp/copy its files onto a host or Git repo to bootstrap folder structure, `.github/` configs, or boilerplate?** | [`scaffolds/`](./scaffolds/) | Host root (`~/workshop`, `D:\workshop`) or target repo root (`.github/`, `.gitignore`) | Idempotent bootstrap scripts or drop-in `files/` trees with zero personal identifiers. |
 | **4** | **Is it a human-first field guide, playbook, or desk reference meant primarily for people to read?** | [`guides/`](./guides/) | Read directly or share with teammates | Standalone Markdown / diagrams with concrete failure-first examples. |
 
 ### Anti-Sprawl Guardrails
 1. **Stockpile, Not Live Runtime:** Always **copy** kits into their target host/repo location—never point live daemons or global configs directly at a `kits/` Git checkout.
-2. **Never Split One Capability Across Buckets:** If an MCP pack ships a client plugin (`mcp-packs/companion-memory/plugin/`), or a skill ships helper scripts and templates, everything stays inside `kits/<bucket>/<kit-name>/`.
-3. **Fixed Top-Level Buckets (`kits/<bucket>/<kit-name>/`):** Do not add nested intermediate folders (`skill-packages/`, `field-guides/`, etc.)—every kit's `README.md` lives two steps from root.
+2. **Never Split One Capability Across Buckets:** If an MCP pack ships a client plugin (`mcp-packs/companion-memory/plugin/`), or a skill ships helper scripts and templates, everything stays inside its single kit folder.
+3. **Fixed Top-Level & Purpose Buckets:** Keep `mcp-packs/`, `scaffolds/`, and `guides/` at 2-level depth (`kits/<bucket>/<kit-name>/`), and keep `agent-kits/` at the 4 fixed purpose buckets (`build/`, `analyze/`, `learn/`, `agent-craft/`). Do not add nested sub-categories beyond that.
 
 ---
 
@@ -55,27 +59,46 @@ When creating or looking for a kit, run down this checklist from top to bottom a
 
 ### 2. Agent Kits — Skills, Suites & Personas (`agent-kits/`)
 
-| Kit | Location | Category | Harness | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| **SDLC Craft Kit** | [`agent-kits/sdlc-craft-kit/`](./agent-kits/sdlc-craft-kit/README.md) | `SDLC Craft` | `Open Standard (6 Core + 2 Manual-Only)` | Lean, user-driven 8-skill SDLC craft suite (`frame-product`, `slice-work`, `assess-architecture`, `harden-slice`, `build-and-verify`, `altitude-coach` + manual-only `whiteboard-product`, `code-mentor`) with co-located templates and zero router ceremony. |
-| **Work Breakdown** | [`agent-kits/work-breakdown/`](./agent-kits/work-breakdown/README.md) | `SDLC Craft` | `Open Standard` | Evidence-driven brownfield & shared-authority work breakdown (`goal`, `map`, `refine`, `reconcile`, `implement`): separates confirmed facts/proposals/unknowns, routes blockers to bounded spikes, and ships one approved ticket at a time. |
-| **Design Canvas** | [`agent-kits/design-canvas/`](./agent-kits/design-canvas/README.md) | `Visual Architecture` | `Open Standard (Manual-Only)` | Turns slice specs, PR diffs, or codebase modules into zero-CDN interactive HTML or Obsidian `.canvas` architecture maps separating conceptual layers (`WHY` + `🧩` contract seams) from toggleable repo folders (`WHERE`), verified via `validate_canvas.py --strict`. |
-| **UML Components** | [`agent-kits/uml-components/`](./agent-kits/uml-components/README.md) | `Visual Architecture` | `Open Standard (Manual-Only)` | Generates authentic UML 2.5 Lollipop & Socket component diagrams (`Provided —o`, `Required —C`, `Assembly —o(—`, Trust & Transaction overlays, Live-vs-Fake snap-swap) rendered as zero-CDN `svg-html`, `plantuml`, or `markdown`. |
-| **Codebase X-Ray** | [`agent-kits/codebase-xray/`](./agent-kits/codebase-xray/README.md) | `Audit & Triage` | `Open Standard` | Strictly read-only brownfield software archaeology: C4 top-down map, Doc-vs-Code drift audit, single end-to-end packet trace, Michael Feathers seams, and Green/Yellow/Red risk zones. |
-| **Feature Fit Review** | [`agent-kits/feature-fit-review/`](./agent-kits/feature-fit-review/README.md) | `Audit & Triage` | `Open Standard` | Checks an external feature draft, spec, or ADR set against a live codebase, repo rules, and platform limits—building a claim ledger, gating findings, and rewriting approved copies in repo conventions. |
-| **Pre-Mortem** | [`agent-kits/pre-mortem/`](./agent-kits/pre-mortem/README.md) | `Audit & Triage` | `Open Standard` | Strictly read-only adversarial pre-ship stress test combining Gary Klein's Obituary, FMEA × STRIDE threat/reliability analysis, and Tiger/Paper-Tiger/Elephant triage. |
-| **OODA Loop** | [`agent-kits/ooda-loop/`](./agent-kits/ooda-loop/README.md) | `Audit & Triage` | `Open Standard` | Adapts John Boyd's OODA Loop for situational sensemaking, assumption-testing, and context-calibrated action (`Probe`, `Surface`, `Document`, `Propose & Gate`, `Execute`). |
-| **Code Review Response** | [`agent-kits/code-review-response/`](./agent-kits/code-review-response/README.md) | `Audit & Triage` | `Open Standard` | Non-sycophantic inbound PR review triage: verifies reviewer claims against live callers and git history, blocks YAGNI creep, and applies verified fixes sequentially. |
-| **Lesson Distiller** | [`agent-kits/lesson-distiller/`](./agent-kits/lesson-distiller/README.md) | `Audit & Triage` | `Open Standard` | Post-session retrospective & procedural memory distiller (`Distill` + `Prune` modes) with a 6-tier Smallest Right Home routing ladder, anti-bloat budgets, and Work-to-Personal sanitization gate. |
-| **Stakeholder Brief** | [`agent-kits/stakeholder-brief/`](./agent-kits/stakeholder-brief/README.md) | `Audit & Triage` | `Open Standard` | Converts messy technical context or brain-dumps into calm BLUF async updates, 1-page SCQA/Minto decision memos with trade-offs, or team-routed discovery question sheets. |
-| **Skill Forge** | [`agent-kits/skill-forge/`](./agent-kits/skill-forge/README.md) | `Build & DevOps` | `Open Standard + CLI` | Portable skill authoring, hardening, deterministic validation (`scaffold_skill.py`, `validate_skill.py`), and `RED → GREEN → REFACTOR` subagent pressure testing. |
-| **MCP Server Builder** | [`agent-kits/mcp-server-builder/`](./agent-kits/mcp-server-builder/README.md) | `Build & DevOps` | `Open Standard + CLI` | Designs, implements, and smoke-tests MCP servers in Python (`FastMCP`) or TypeScript (`stdio` & Streamable HTTP, OAuth 2.1, context budgets, `mcp_smoke_inspector.py`). |
-| **Git Worktree Isolation** | [`agent-kits/git-worktree-isolation/`](./agent-kits/git-worktree-isolation/README.md) | `Build & DevOps` | `Open Standard + CLI` | Full Git worktree lifecycle (`Create`, `Inspect`, `Teardown`) with `.gitignore` safety checks, polyglot lockfile bootstrap, and dirty-tree guards (`worktree_manager.py`). |
-| **Webapp Playwright Testing** | [`agent-kits/webapp-playwright-testing/`](./agent-kits/webapp-playwright-testing/README.md) | `Build & DevOps` | `Open Standard + CLI` | Live browser UI reconnaissance, console/network error capture, and Windows/POSIX multi-server lifecycle management (`with_server.py`) with Python Playwright. |
-| **Explainer Video Scriptwriter** | [`agent-kits/explainer-video-scriptwriter/`](./agent-kits/explainer-video-scriptwriter/README.md) | `Creative & Media` | `Open Standard` | Produces high-engagement visual explainer video scripts (Vox, Kurzgesagt, 3Blue1Brown, Shorts) as a 2-column VO + visual/editing cue table. |
-| **Hand-Drawn Scrollytelling** | [`agent-kits/hand-drawn-scrollytelling/`](./agent-kits/hand-drawn-scrollytelling/README.md) | `Creative & Media` | `Open Standard` | Builds single-file interactive, hand-drawn graph-paper notebook scrollytelling web explainers where inline SVG sketches draw themselves step-by-step on scroll. |
-| **Media Transcript Extractor** | [`agent-kits/media-transcript-extractor/`](./agent-kits/media-transcript-extractor/README.md) | `Creative & Media` | `Open Standard + CLI` | Cross-platform `yt-dlp` caption extractor and rolling-caption WebVTT/SRT deduplicator (`extract_transcript.py`) outputting clean `.txt` or timestamped `.md`. |
-| **Companion Instructions** | [`agent-kits/companion/`](./agent-kits/companion/README.md) | `Persona` | `Open Standard (Portable MD)` | Lean, vendor-agnostic AI collaboration constitution (`companion.md`) grounded in cognitive load theory, productive failure, psychological safety + candor, propose-first momentum, and idea containment (`Now` / `Next` / `Not Yet`). |
+Sorted by **what you are trying to do** (`build/`, `analyze/`, `learn/`, `agent-craft/`). When installing a skill into `.agents/skills/<skill-name>/`, copy the inner skill folder flat.
+
+#### Build (`agent-kits/build/`) — *Shaping, slicing, coding, isolating & testing software*
+
+| Kit | Location | Harness | Description |
+| :--- | :--- | :--- | :--- |
+| **SDLC Craft Kit** | [`agent-kits/build/sdlc-craft-kit/`](./agent-kits/build/sdlc-craft-kit/README.md) | `Open Standard (6 Core + 2 Manual-Only)` | Lean, user-driven 8-skill SDLC craft suite (`frame-product`, `slice-work`, `assess-architecture`, `harden-slice`, `build-and-verify`, `altitude-coach` + manual-only `whiteboard-product`, `code-mentor`) with co-located templates and zero router ceremony. |
+| **Work Breakdown** | [`agent-kits/build/work-breakdown/`](./agent-kits/build/work-breakdown/README.md) | `Open Standard` | Evidence-driven brownfield & shared-authority work breakdown (`goal`, `map`, `refine`, `reconcile`, `implement`): separates confirmed facts/proposals/unknowns, routes blockers to bounded spikes, and ships one approved ticket at a time. |
+| **Git Worktree Isolation** | [`agent-kits/build/git-worktree-isolation/`](./agent-kits/build/git-worktree-isolation/README.md) | `Open Standard + CLI` | Full Git worktree lifecycle (`Create`, `Inspect`, `Teardown`) with `.gitignore` safety checks, polyglot lockfile bootstrap, and dirty-tree guards (`worktree_manager.py`). |
+| **Webapp Playwright Testing** | [`agent-kits/build/webapp-playwright-testing/`](./agent-kits/build/webapp-playwright-testing/README.md) | `Open Standard + CLI` | Live browser UI reconnaissance, console/network error capture, and Windows/POSIX multi-server lifecycle management (`with_server.py`) with Python Playwright. |
+
+#### Analyze (`agent-kits/analyze/`) — *Inspecting, diagnosing, stress-testing & framing decisions before acting*
+
+| Kit | Location | Harness | Description |
+| :--- | :--- | :--- | :--- |
+| **Codebase X-Ray** | [`agent-kits/analyze/codebase-xray/`](./agent-kits/analyze/codebase-xray/README.md) | `Open Standard` | Strictly read-only brownfield software archaeology: C4 top-down map, Doc-vs-Code drift audit, single end-to-end packet trace, Michael Feathers seams, and Green/Yellow/Red risk zones. |
+| **Feature Fit Review** | [`agent-kits/analyze/feature-fit-review/`](./agent-kits/analyze/feature-fit-review/README.md) | `Open Standard` | Checks an external feature draft, spec, or ADR set against a live codebase, repo rules, and platform limits—building a claim ledger, gating findings, and rewriting approved copies in repo conventions. |
+| **Code Review Response** | [`agent-kits/analyze/code-review-response/`](./agent-kits/analyze/code-review-response/README.md) | `Open Standard` | Non-sycophantic inbound PR review triage: verifies reviewer claims against live callers and git history, blocks YAGNI creep, and applies verified fixes sequentially. |
+| **Pre-Ship Audit** | [`agent-kits/analyze/pre-ship-audit/`](./agent-kits/analyze/pre-ship-audit/README.md) | `Open Standard` | Strictly read-only adversarial pre-ship stress test combining Gary Klein's Pre-Mortem Obituary, FMEA × STRIDE threat/reliability analysis, and Tiger/Paper-Tiger/Elephant triage. |
+| **Problem Triage** | [`agent-kits/analyze/problem-triage/`](./agent-kits/analyze/problem-triage/README.md) | `Open Standard` | Adapts John Boyd's OODA Loop for situational sensemaking, assumption-testing, and context-calibrated action (`Probe`, `Surface`, `Document`, `Propose & Gate`, `Execute`). |
+| **Stakeholder Brief** | [`agent-kits/analyze/stakeholder-brief/`](./agent-kits/analyze/stakeholder-brief/README.md) | `Open Standard` | Converts messy technical context or brain-dumps into calm BLUF async updates, 1-page SCQA/Minto decision memos with trade-offs, or team-routed discovery question sheets. |
+
+#### Learn (`agent-kits/learn/`) — *Visually understanding systems, studying media & explaining ideas*
+
+| Kit | Location | Harness | Description |
+| :--- | :--- | :--- | :--- |
+| **Design Canvas** | [`agent-kits/learn/design-canvas/`](./agent-kits/learn/design-canvas/README.md) | `Open Standard (Manual-Only)` | Turns slice specs, PR diffs, or codebase modules into zero-CDN interactive HTML or Obsidian `.canvas` architecture maps separating conceptual layers (`WHY` + `🧩` contract seams) from toggleable repo folders (`WHERE`), verified via `validate_canvas.py --strict`. |
+| **UML Components** | [`agent-kits/learn/uml-components/`](./agent-kits/learn/uml-components/README.md) | `Open Standard (Manual-Only)` | Generates authentic UML 2.5 Lollipop & Socket component diagrams (`Provided —o`, `Required —C`, `Assembly —o(—`, Trust & Transaction overlays, Live-vs-Fake snap-swap) rendered as zero-CDN `svg-html`, `plantuml`, or `markdown`. |
+| **Hand-Drawn Scrollytelling** | [`agent-kits/learn/hand-drawn-scrollytelling/`](./agent-kits/learn/hand-drawn-scrollytelling/README.md) | `Open Standard` | Builds single-file interactive, hand-drawn graph-paper notebook scrollytelling web explainers where inline SVG sketches draw themselves step-by-step on scroll. |
+| **Explainer Video Scriptwriter** | [`agent-kits/learn/explainer-video-scriptwriter/`](./agent-kits/learn/explainer-video-scriptwriter/README.md) | `Open Standard` | Produces high-engagement visual explainer video scripts (Vox, Kurzgesagt, 3Blue1Brown, Shorts) as a 2-column VO + visual/editing cue table. |
+| **Media Transcript Extractor** | [`agent-kits/learn/media-transcript-extractor/`](./agent-kits/learn/media-transcript-extractor/README.md) | `Open Standard + CLI` | Cross-platform `yt-dlp` caption extractor and rolling-caption WebVTT/SRT deduplicator (`extract_transcript.py`) outputting clean `.txt` or timestamped `.md`. |
+
+#### Agent Craft (`agent-kits/agent-craft/`) — *Building, configuring & improving your AI agents, skills, rules & MCP tools*
+
+| Kit | Location | Harness | Description |
+| :--- | :--- | :--- | :--- |
+| **Companion Instructions** | [`agent-kits/agent-craft/companion-instructions/`](./agent-kits/agent-craft/companion-instructions/README.md) | `Open Standard (Portable MD)` | Lean, vendor-agnostic AI collaboration constitution (`companion.md`) grounded in cognitive load theory, productive failure, psychological safety + candor, propose-first momentum, and idea containment (`Now` / `Next` / `Not Yet`). |
+| **Skill Builder** | [`agent-kits/agent-craft/skill-builder/`](./agent-kits/agent-craft/skill-builder/README.md) | `Open Standard + CLI` | Portable skill authoring, hardening, deterministic validation (`scaffold_skill.py`, `validate_skill.py`), and `RED → GREEN → REFACTOR` subagent pressure testing. |
+| **MCP Server Builder** | [`agent-kits/agent-craft/mcp-server-builder/`](./agent-kits/agent-craft/mcp-server-builder/README.md) | `Open Standard + CLI` | Designs, implements, and smoke-tests MCP servers in Python (`FastMCP`) or TypeScript (`stdio` & Streamable HTTP, OAuth 2.1, context budgets, `mcp_smoke_inspector.py`). |
+| **Lesson Distiller** | [`agent-kits/agent-craft/lesson-distiller/`](./agent-kits/agent-craft/lesson-distiller/README.md) | `Open Standard` | Post-session retrospective & procedural memory distiller (`Distill` + `Prune` modes) with a 6-tier Smallest Right Home routing ladder, anti-bloat budgets, and Work-to-Personal sanitization gate. |
 
 ### 3. Host & Repository Scaffolds (`scaffolds/`)
 

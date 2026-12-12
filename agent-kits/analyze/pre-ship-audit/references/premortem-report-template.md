@@ -1,9 +1,9 @@
-# Pre-Mortem Report Template (`pre-mortem`)
+# Pre-Ship Audit Report Template (`pre-ship-audit`)
 
 Format every review using this compact **75–90% Simplified Technical English** structure. Never pad with generic filler.
 
 ```markdown
-# Pre-Mortem Audit: [Artifact / PR / Demo Name] (`[design | pr | infra | demo]`)
+# Pre-Ship Audit: [Artifact / PR / Demo Name] (`[design | pr | infra | demo]`)
 
 **Verdict:** **`[GO | GO WITH MITIGATIONS (Fix N Tigers) | NO-GO (Critical Blocker)]`**
 
