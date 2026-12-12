@@ -286,11 +286,18 @@ class TestGroundingVerifierAndDiffs(unittest.TestCase):
 
 
 class TestStateMachineAndCoordinator(unittest.TestCase):
+    def setUp(self) -> None:
+        self._state_tmp = tempfile.TemporaryDirectory()
+        self.state_store = StateStoreAdapter(state_dir=Path(self._state_tmp.name))
+
+    def tearDown(self) -> None:
+        self._state_tmp.cleanup()
+
     def test_18_fast_rigor_single_pass_brief(self) -> None:
         snap = _make_snapshot()
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], ["- `a.py:L1` defines `X = 1`"])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], [])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "a.py"
             p.write_text("X = 1\n", encoding="utf-8")
@@ -334,7 +341,7 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         )
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], ['{"verdict": "PASS", "false_positive_indices": [], "critique": ""}'])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], [bad_resp, good_resp])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "cap.py"
             p.write_text("def nxt(items, idx):\n    return items[idx + 1]\n", encoding="utf-8")
@@ -355,7 +362,7 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         )
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], [good_json, good_json])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], [])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "long.py"
             lines = [f"x_{i} = {i}" for i in range(1, 40)]
@@ -401,7 +408,7 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         judge_pass = '{"verdict": "PASS", "false_positive_indices": [], "critique": ""}'
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], [judge_reject, judge_pass])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], [first_worker, second_worker])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "safe.py"
             p.write_text("def inc(lock):\n    with lock: count += 1\n", encoding="utf-8")
@@ -425,7 +432,7 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         # Disable fallback route hitting ollama on judge by returning error on vllm
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], [vllm_err])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], [valid_ooda])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "cfg.py"
             p.write_text("TIMEOUT_SEC = 5\n", encoding="utf-8")
@@ -437,7 +444,7 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         snap = _make_snapshot()
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], [])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], ["not json 1", "not json 2", "not json 3", "not json 4"])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         res = coord.reason(problem="Explain X", mode="algorithm", rigor="verified")
         self.assertFalse(res["ok"])
         self.assertEqual(res["workflow_trace"]["terminal_status"], "HONEST_PARTIAL")
@@ -448,7 +455,7 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         good_code = "```python\ndef ok_fn() -> int:\n    return 7\n```"
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], [bad_code, good_code])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], [bad_code, good_code])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         with tempfile.TemporaryDirectory() as tmp:
             tfile = Path(tmp) / "svc.py"
             tfile.write_text("# existing\n", encoding="utf-8")
@@ -491,7 +498,7 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         )
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], ['{"verdict": "PASS", "false_positive_indices": [], "critique": ""}'])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], [w_json])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         res = coord.review_diff(raw_diff_override=diff_txt, rigor="judged")
         self.assertTrue(res["ok"], res)
         self.assertEqual(res["data"]["findings"][0]["line"], 2)
@@ -500,7 +507,7 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
         snap = _make_snapshot()
         vllm = FakeNodeAdapter("vllm", snap.nodes[0], ["s1", "s2", "s3"])
         ollama = FakeNodeAdapter("ollama", snap.nodes[1], ["n1", "n2"])
-        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama)
+        coord = GpuWorkerCoordinator(vllm=vllm, ollama=ollama, state_store=self.state_store)
         with tempfile.TemporaryDirectory() as tmp:
             for i in range(3):
                 (Path(tmp) / f"f{i}.py").write_text(f"V = {i}\n", encoding="utf-8")
@@ -512,6 +519,41 @@ class TestStateMachineAndCoordinator(unittest.TestCase):
 
 
 class TestAsyncJobsMcpAndHttp(unittest.TestCase):
+    def test_27a_spawn_detached_worker_propagates_dont_write_bytecode(self) -> None:
+        import os
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = StateStoreAdapter(state_dir=Path(tmp))
+            server_py = SCRIPTS_DIR / "gpu_worker_mcp_server.py"
+
+            for dwb in (True, False):
+                captured: dict[str, Any] = {}
+
+                class _DummyProc:
+                    def wait(self) -> int:
+                        return 0
+
+                def _fake_popen(cmd: list[str], **kwargs: Any) -> _DummyProc:
+                    captured["cmd"] = cmd
+                    captured["env"] = kwargs.get("env", {})
+                    return _DummyProc()
+
+                clean_env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+                with (
+                    mock.patch.object(sys, "dont_write_bytecode", dwb),
+                    mock.patch.dict(os.environ, clean_env, clear=True),
+                    mock.patch("subprocess.Popen", side_effect=_fake_popen),
+                ):
+                    store.spawn_detached_worker(server_py, "job_test_dwb")
+
+                self.assertEqual("-B" in captured["cmd"], dwb)
+                if dwb:
+                    self.assertEqual(captured["env"].get("PYTHONDONTWRITEBYTECODE"), "1")
+                else:
+                    self.assertNotIn("PYTHONDONTWRITEBYTECODE", captured["env"])
+                self.assertEqual(captured["env"].get("GPU_WORKER_STATE_DIR"), str(store.root))
+
     def test_27_detached_async_job_executes_and_persists_on_disk(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = StateStoreAdapter(state_dir=Path(tmp))
@@ -583,8 +625,14 @@ class TestAsyncJobsMcpAndHttp(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
 
+        http_cmd = [sys.executable]
+        if sys.dont_write_bytecode:
+            http_cmd.append("-B")
+        http_cmd.extend(
+            [str(SCRIPTS_DIR / "gpu_worker_mcp_server.py"), "--http", "--port", str(port), "--mode", "read_only"]
+        )
         proc = subprocess.Popen(
-            [sys.executable, str(SCRIPTS_DIR / "gpu_worker_mcp_server.py"), "--http", "--port", str(port), "--mode", "read_only"],
+            http_cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )

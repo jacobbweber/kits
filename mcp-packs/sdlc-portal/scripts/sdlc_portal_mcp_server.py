@@ -36,10 +36,9 @@ _FALLBACK_HTML = """<!doctype html>
 """
 
 HANDSHAKE_INSTRUCTIONS = (
-    "Guided SDLC Doc Portal MCP App (`open_sdlc_portal`). Slices governed project Markdown docs into calm, "
-    "section-by-section views with live GFM/Mermaid SVG rendering, 3-Option Adopt/Append/Tweak AI cards "
-    "(`sdlc_post_guidance_card`), project scaffolding (`sdlc_scaffold_project`), and a 4-point Stage-Gate check "
-    "(`sdlc_stage_gate_check`)."
+    "Guided SDLC Doc Portal MCP App (`open_sdlc_portal`). Read `sdlc-portal://guide` (or call "
+    "`get_sdlc_portal_guide`) for governed Markdown headers, 3-option AI cards (`sdlc_post_guidance_card`), "
+    "scaffolding (`sdlc_scaffold_project`), and Stage-Gate checks."
 )
 
 PORTAL_GUIDE_MD = """# Guided SDLC Doc Portal — Operational Guide (`sdlc-portal://guide`)

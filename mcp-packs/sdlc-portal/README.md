@@ -2,8 +2,6 @@
 
 Grounded Minimalist **Antigravity Side-Pane MCP App + Agent Skill** (`v1.3.1`) built on `@modelcontextprotocol/ext-apps` and `agentskills.io` `SKILL.md` that turns plain Git-tracked Markdown specifications (`AGENTS.md`, `docs/product.md`, `docs/architecture.md`, `docs/features/00-backlog.md`, `feature-overview.md`, `engineering-design.md`) into an interactive, section-by-section **SDLC Project Builder**—with zero repo clutter, zero Node/npm build requirement, and zero external CDN dependencies.
 
-> **Looking for a pure read-only Markdown viewer for Visual Studio Code?** Use [`scaffolds/vscode-markdown-portal/`](../../scaffolds/vscode-markdown-portal/README.md) instead (native zero-MCP, zero-AI VS Code extension `.vsix` that dynamically slices any repository's `.md` files by heading hierarchy).
-
 ---
 
 ## Architecture
@@ -21,6 +19,7 @@ sdlc-portal/
 │   ├── sdlc_portal_mcp_server.py          # Coordinator: MCP tools + `ui://sdlc-portal/app.html` resource
 │   └── sync_workspace.py                  # Antigravity hook helper syncing active `workspacePaths[0]`
 ├── ui/                                    # Self-contained MCP App UI (`Dark Slate`, `Midnight Blue`, `Paper on Dark`)
+│   ├── vendor/ext-apps-with-deps.mjs      # Vendored @modelcontextprotocol/ext-apps browser bundle (MIT)
 │   ├── app.css                            # Grounded Minimalist tonal styling & paper grain themes
 │   ├── app.mjs                            # MCP App client (@modelcontextprotocol/ext-apps)
 │   ├── build_ui.py                        # Pure-Python bundler -> ui/portal.html

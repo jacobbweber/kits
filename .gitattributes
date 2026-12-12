@@ -1,2 +1,3 @@
 mcp-packs/companion-memory/plugin/scripts/run-wakeup.cmd text eol=lf
+mcp-packs/sdlc-portal/hosts/antigravity/scripts/run-workspace-sync.cmd text eol=lf
 *.sh text eol=lf

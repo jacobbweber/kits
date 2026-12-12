@@ -889,9 +889,14 @@ class StateStoreAdapter:
 
     def spawn_detached_worker(self, server_script: Path, job_id: str) -> None:
         """Spawn pipe-isolated detached worker so stdio MCP stdout is NEVER inherited or blocked."""
-        cmd = [sys.executable, str(server_script.resolve()), "--run-job", job_id]
+        cmd = [sys.executable]
+        if sys.dont_write_bytecode:
+            cmd.append("-B")
+        cmd.extend([str(server_script.resolve()), "--run-job", job_id])
         env = os.environ.copy()
         env["GPU_WORKER_STATE_DIR"] = str(self.root)
+        if sys.dont_write_bytecode:
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
         kwargs: dict[str, Any] = {
             "stdin": subprocess.DEVNULL,
             "stdout": subprocess.DEVNULL,

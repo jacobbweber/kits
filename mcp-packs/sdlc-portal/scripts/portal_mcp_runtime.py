@@ -43,13 +43,19 @@ def file_uri_to_path_str(uri_or_path: str) -> str:
     if not raw.lower().startswith("file://"):
         return raw
     parsed = urlparse(raw)
+    decoded_netloc = unquote(parsed.netloc or "")
     decoded_path = unquote(parsed.path or "")
-    # Windows drive letter URI: `/c:/Users/...` or `/C:/Users/...`
-    win_drive = re.match(r"^/([A-Za-z]:/.*)$", decoded_path)
+    # Windows drive letter URI: `/c:/Users/...`, `/C:/Users/...`, or `/C:\Users\...`
+    win_drive = re.match(r"^/([A-Za-z]:(?:[\\/].*)?)$", decoded_path)
     if win_drive:
-        return win_drive.group(1)
-    if parsed.netloc and parsed.netloc.lower() != "localhost":
-        return f"//{parsed.netloc}{decoded_path}"
+        return win_drive.group(1).replace("\\", "/")
+    # 2-slash Windows drive URI: `file://C:/Users/...` or `file://C:\Users\...`
+    if re.fullmatch(r"[A-Za-z]:", decoded_netloc):
+        return f"{decoded_netloc}{decoded_path}".replace("\\", "/")
+    if re.match(r"^[A-Za-z]:\\", decoded_netloc):
+        return f"{decoded_netloc}{decoded_path}".replace("\\", "/")
+    if decoded_netloc and decoded_netloc.lower() != "localhost":
+        return f"//{decoded_netloc}{decoded_path}"
     return decoded_path
 
 

@@ -341,6 +341,30 @@ class TestMcpServerAndInstaller(unittest.TestCase):
                 "c:/Users/demo/vscodedemo",
             )
             self.assertEqual(
+                file_uri_to_path_str("file://C:/Users/demo/vscodedemo"),
+                "C:/Users/demo/vscodedemo",
+            )
+            self.assertEqual(
+                file_uri_to_path_str("file://C:/Users/My%20Name/vscodedemo"),
+                "C:/Users/My Name/vscodedemo",
+            )
+            self.assertEqual(
+                file_uri_to_path_str("file://C:\\Users\\demo\\vscodedemo"),
+                "C:/Users/demo/vscodedemo",
+            )
+            self.assertEqual(
+                file_uri_to_path_str("file:///C:\\Users\\demo\\vscodedemo"),
+                "C:/Users/demo/vscodedemo",
+            )
+            self.assertEqual(
+                file_uri_to_path_str("file://C:/Users\\demo\\vscodedemo"),
+                "C:/Users/demo/vscodedemo",
+            )
+            self.assertEqual(
+                file_uri_to_path_str("file://fileserver/share/project"),
+                "//fileserver/share/project",
+            )
+            self.assertEqual(
                 file_uri_to_path_str("file:///home/user/project"),
                 "/home/user/project",
             )
@@ -364,7 +388,7 @@ class TestMcpServerAndInstaller(unittest.TestCase):
                 {
                     "jsonrpc": "2.0",
                     "id": outbound[0]["id"],
-                    "result": {"roots": [{"uri": f"file://{roots_proj}", "name": "vscode-roots-project"}]},
+                    "result": {"roots": [{"uri": roots_proj.as_uri(), "name": "vscode-roots-project"}]},
                 }
             )
             self.assertEqual(store.load()["active_project_path"], str(roots_proj.resolve()))

@@ -20,7 +20,7 @@ import wiki_ui_mcp_server as ui_srv  # noqa: E402
 
 class TestWikiUiBundle(unittest.TestCase):
     def test_build_explorer_html_is_self_contained_and_deterministic(self) -> None:
-        html_out = build_ui.build_explorer_html()
+        html_out = build_ui.build_explorer_html(output_path=None)
         disk_path = UI_DIR / "explorer.html"
         self.assertTrue(disk_path.is_file(), "ui/explorer.html must exist on disk")
         self.assertEqual(html_out, disk_path.read_text(encoding="utf-8"))

@@ -111,7 +111,7 @@ def main() -> int:
     ap.add_argument("--python", default="", help="Optional explicit Python 3.11+ interpreter path.")
     args = ap.parse_args()
     installed = install_antigravity_plugin(args.target_dir, mode=args.mode, python_cmd=args.python)
-    print(f"Installed sdlc-portal v1.2.0 (Antigravity host) to: {installed}")
+    print(f"Installed sdlc-portal v1.3.1 (Antigravity host) to: {installed}")
     return 0
 
 

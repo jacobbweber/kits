@@ -35,18 +35,24 @@ knowledge-wiki/
 │   ├── mcp_config.json                    # Generic HTTP template (stamped dynamically on install)
 │   ├── assets/logo.svg                    # Dual-theme square SVG icon
 │   └── scripts/install_plugin.py          # Auto-discovers broker host & installs to ~/.gemini/config/plugins/
-└── scripts/
-    ├── wiki_engine.py                     # Core 4-folder Markdown warehouse engine + UI-safe note reader
-    ├── wiki_curation.py                   # Overlap inspection, anti-loss validation & atomic commit/revert
-    ├── wiki_search.py                     # Hybrid FTS5 + BM25 + 2-hop ontology bridge search & directory tree
-    ├── wiki_store.py                      # Rebuildable SQLite WAL + FTS5 index store
-    ├── wiki_templates.py                  # 12 template schemas & tag/ontology authority helpers
-    ├── wiki_frontmatter.py                # Deterministic YAML parser/renderer, path resolution & secret guards
-    ├── wiki_maintenance.py                # Graph audit, diff, ontology consolidation & asset proxy helpers
-    ├── wiki_manage.py                     # Direct CLI wrapper
-    ├── wiki_mcp_runtime.py                # Pure-stdlib MCP JSON-RPC runtime, _meta UI support & Tailscale guard
-    ├── wiki_mcp_server.py                 # Door 1: 5-Rule Self-Documenting AI MCP server (wiki://guide + 12 tools)
-    └── wiki_ui_mcp_server.py              # Door 2: Read-only MCP App UI server (open_wiki + app-only wiki_ui_fetch)
+├── scripts/
+│   ├── wiki_engine.py                     # Core 4-folder Markdown warehouse engine + UI-safe note reader
+│   ├── wiki_curation.py                   # Overlap inspection, anti-loss validation & atomic commit/revert
+│   ├── wiki_search.py                     # Hybrid FTS5 + BM25 + 2-hop ontology bridge search & directory tree
+│   ├── wiki_store.py                      # Rebuildable SQLite WAL + FTS5 index store
+│   ├── wiki_templates.py                  # 12 template schemas & tag/ontology authority helpers
+│   ├── wiki_frontmatter.py                # Deterministic YAML parser/renderer, path resolution & secret guards
+│   ├── wiki_maintenance.py                # Graph audit, diff, ontology consolidation & asset proxy helpers
+│   ├── wiki_manage.py                     # Direct CLI wrapper
+│   ├── wiki_mcp_runtime.py                # Pure-stdlib MCP JSON-RPC runtime, _meta UI support & Tailscale guard
+│   ├── wiki_mcp_server.py                 # Door 1: 5-Rule Self-Documenting AI MCP server (wiki://guide + 12 tools)
+│   └── wiki_ui_mcp_server.py              # Door 2: Read-only MCP App UI server (open_wiki + app-only wiki_ui_fetch)
+└── tests/                                 # Unit tests for templates, runtime HTTP/Tailscale guard, UI bundle & plugin installer
+    ├── test_install_plugin.py
+    ├── test_wiki_mcp_runtime_ui.py
+    ├── test_wiki_templates.py
+    ├── test_wiki_ui_bundle.py
+    └── test_wiki_ui_mcp_server.py
 ```
 
 ---

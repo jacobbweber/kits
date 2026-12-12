@@ -1,4 +1,4 @@
-# Guided SDLC Doc Portal (`sdlc-portal` v1.1.0)
+# Guided SDLC Doc Portal (`sdlc-portal` v1.3.1)
 
 Grounded Minimalist **Side-Pane SDLC Project Builder** for Antigravity, automatically bound to whichever project workspace you open.
 
