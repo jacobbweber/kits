@@ -506,15 +506,17 @@
         </div>
 
         <div class="tool-group">
-          <div class="tool-group-head mono"><span>2. SDLC Navigation &amp; Pause</span><span>Suite Built-Ins</span></div>
+          <div class="tool-group-head mono"><span>2. Navigation, Coach &amp; Visuals</span><span>Suite Built-Ins</span></div>
           <div class="pill-wrap">
             <button data-tool="sdlc-coach" class="tool-pill mono">sdlc-coach</button>
             <button data-tool="sdlc-next" class="tool-pill mono">sdlc-next</button>
+            <button data-tool="sdlc-design-canvas" class="tool-pill mono">sdlc-design-canvas</button>
+            <button data-tool="sdlc-uml-components" class="tool-pill mono">sdlc-uml-components</button>
           </div>
         </div>
 
         <div class="tool-group">
-          <div class="tool-group-head mono"><span>3. Sensemaking &amp; Alignment</span><span>Companion Kits</span></div>
+          <div class="tool-group-head mono"><span>3. Sensemaking &amp; Alignment</span><span>Optional External Kits</span></div>
           <div class="pill-wrap">
             <button data-tool="ooda-loop" class="tool-pill mono">ooda-loop</button>
             <button data-tool="codebase-xray" class="tool-pill mono">codebase-xray</button>
@@ -523,7 +525,7 @@
         </div>
 
         <div class="tool-group">
-          <div class="tool-group-head mono"><span>4. Stress-Test &amp; Memory</span><span>Companion Kits</span></div>
+          <div class="tool-group-head mono"><span>4. Stress-Test &amp; Memory</span><span>Optional External Kits</span></div>
           <div class="pill-wrap">
             <button data-tool="pre-mortem" class="tool-pill mono">pre-mortem</button>
             <button data-tool="lesson-distiller" class="tool-pill mono">lesson-distiller</button>
@@ -801,6 +803,18 @@
         cols: [0,1,2,3,4,5,6,7,8],
         role: "Fresh-Chat Repo State Detector",
         summary: "Inspects artifacts on disk in a brand-new chat window, detects Greenfield vs Existing App and the next unfinished stage or Increment, and routes straight into that skill."
+      },
+      "sdlc-design-canvas": {
+        name: "sdlc-design-canvas (Visual Design vs. Engineering Canvas)",
+        cols: [2,4,5,8],
+        role: "Manual-Only Mental-Model Visualizer",
+        summary: "Projects a Stage 4 design, implemented increment, or diff onto a zero-CDN interactive HTML or Obsidian JSON Canvas separating conceptual layers (WHY) from repo folders (WHERE), seam failure notes, and end-to-end flows."
+      },
+      "sdlc-uml-components": {
+        name: "sdlc-uml-components (UML 2.5 Lollipop & Socket Diagram)",
+        cols: [2,4,5,8],
+        role: "Manual-Only Contract & Boundary Visualizer",
+        summary: "Generates a UML 2.5 Component Diagram with Provided (—o) / Required (—C) interfaces, Trust & Transaction overlays, typed payload chips, and Live-vs-Fake snap-swap in SVG/HTML, PlantUML, or Markdown."
       },
       "ooda-loop": {
         name: "ooda-loop (Sensemaking & Triage)",

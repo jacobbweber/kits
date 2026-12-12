@@ -1,9 +1,8 @@
 ---
 name: sdlc-implement
 description: >-
-  Stage 5 Software Implementation discipline. Use after an Engineering Design
-  (docs/engineering-design.md or docs/features/F0X/inc-0Y.md) is locked to build
-  clean, modular, testable source code strictly matching the design contracts.
+  Use after a Stage 4 Engineering Design is locked to build modular, typed
+  source code matching the design contracts and verify the build compiles.
 user-invocable: true
 ---
 
@@ -28,10 +27,18 @@ Wear the **Software Engineer Hat**. Implement clean, modular, strictly typed sou
    - Enforce fail-closed rules on missing data and check live state before mutating per the Stage 4 Idempotency Matrix.
    - Scrub credentials, tokens, and secrets recursively before logging or error reporting.
    - Guarantee session, lock, or transaction cleanup inside deterministic cleanup blocks even on unhandled exceptions.
-3. **Compile / Syntax Verification:** Run native build, syntax, or manifest checks before finishing.
+3. **Compile / Syntax Verification (Evidence Required):** Run native build, syntax, or manifest checks after your final edit and report the exact command and output—never claim a build passed from memory.
+
+## Red Flags & Common Rationalizations
+
+| Predictable Shortcut | Why It Breaks Later | Required Action |
+| :--- | :--- | :--- |
+| *"Leave a `TODO` stub or skip cleanup for Stage 6."* | Stubs leak into production or hide missing edge paths. | Implement full error handling and deterministic cleanup now. |
+| *"Call an external client directly from Core rules."* | Makes core logic untestable offline and couples business rules to I/O. | Keep Core pure; route I/O through Coordinator and Adapter boundaries. |
+| *"Skip the build check because the edit looks tiny."* | Syntax errors or missing imports break Stage 6 before tests even run. | Run the native build/syntax command fresh after editing. |
 
 ## Exit Check & Checkpoint Output
-Confirm zero hardcoded secrets, zero stubbed functions, and clean build/syntax validation, then output:
+Confirm zero hardcoded secrets, zero stubbed functions, and fresh build/syntax validation (in Choice B update the increment status to `Implemented`), then output:
 
 ```markdown
 ### Checkpoint 5: Source Implementation Complete

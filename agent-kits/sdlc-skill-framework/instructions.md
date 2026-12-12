@@ -45,7 +45,7 @@ Choose how to run each stage based on the user's cue (**default to `Guided Co-De
 
 ## Lifecycle Skills Map
 
-Activate the matching workspace skill under `skills/` (or `.github/skills/`):
+Activate the matching workspace skill under `skills/` (or your tool's standard skills directory):
 - **`sdlc-shape`**: Greenfield Stage 0 — Product shaping, pain discovery, single-product split test, size appetite, and core product laws (`vision.md`).
 - **`sdlc-product`**: Greenfield Stage 1 — Vision, actors, scope boundaries, KPIs (`product.md`).
 - **`sdlc-architecture`**: Stage 2 — Stack confirmation, boundaries, or Feature-level ADRs (`architecture.md`, `adr.md` / `docs/adr/`).

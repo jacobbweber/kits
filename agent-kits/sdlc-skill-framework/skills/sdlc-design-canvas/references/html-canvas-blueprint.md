@@ -331,10 +331,10 @@ Overlay a toggleable SVG layer over the conceptual canvas using `position: absol
 
 ## 7. Deterministic Verification Gate (Required)
 
-Run after writing the `.html` file:
+Run after writing the `.html` file (resolving `<skill-dir>` from `sdlc-design-canvas`'s installed directory; use `python3` if `python` is unavailable):
 
 ```bash
-python scripts/validate_canvas.py <path/to/canvas.html> --strict
+python <skill-dir>/scripts/validate_canvas.py <path/to/canvas.html> --strict
 ```
 
 Fix every error or warning (broken IDs, asymmetric `plugsFrom`/`plugsTo`, CDN URLs, unescaped `</script>`, or missing flow narratives) until exit code `0`.

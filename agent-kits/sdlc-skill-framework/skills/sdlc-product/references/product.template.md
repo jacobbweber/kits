@@ -6,7 +6,7 @@
 | **Owning Team / Author** | [Primary Team or Domain Owner] |
 | **Stakeholder Teams** | [Partner, Platform, Security, or Downstream Teams] |
 | **Primary Interaction Surface** | [How users or upstream systems interact with this capability] |
-| **Status** | Approved for Implementation (v1.0) |
+| **Status** | Draft (Ready for Architecture Review) |
 
 ---
 

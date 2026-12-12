@@ -132,10 +132,10 @@ Typed per-environment provider config without secrets.
 ```
 
 ### Mandatory Validation Gate
-Always run after writing any `.canvas` file:
+Always run after writing any `.canvas` file (resolving `<skill-dir>` from `sdlc-design-canvas`'s installed directory; use `python3` if `python` is unavailable):
 
 ```bash
-python scripts/validate_canvas.py <path/to/output.canvas> --strict
+python <skill-dir>/scripts/validate_canvas.py <path/to/output.canvas> --strict
 ```
 
 Fix every schema, z-index, overlap, containment, text-overflow, edge-clearance, or edge-ID error until exit code `0`.

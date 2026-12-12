@@ -1,9 +1,8 @@
 ---
 name: sdlc-verify
 description: >-
-  Stage 6 Quality & Verification Engineering discipline. Use after source code
-  is implemented to author docs/testing-strategy.md and build/execute isolated
-  unit tests and end-to-end integration tests until 100% pass.
+  Use after source code is implemented to author testing-strategy.md and run
+  isolated unit and integration tests until 100% pass with fresh command proof.
 user-invocable: true
 ---
 
@@ -31,10 +30,19 @@ Wear the **Adversarial QA & Verification Engineer Hat**. Assume every safety gat
    - Raw telemetry/error inspection proving secrets/tokens are `[REDACTED]`
    - Guaranteed cleanup execution when a mid-run fault is injected
 3. **Implement Integration Tests:** Exercise the real entry boundary against deterministic local fixtures/fakes—verifying preview mode, live convergence, error signaling, and correlated telemetry.
-4. **Execute Until 100% Green:** Run the native test runner and fix defects until `0` failures remain. In Choice B, mark the Increment `STATUS: SHIPPED` in `inc-0Y-*.md` and `00-feature-overview.md`.
+4. **Behavior Proof Check:** Confirm tests assert real observable outcomes and fail when the underlying rule or invariant is broken (never ship tautological mocks, silenced checks, or assertions that pass even if collaborators return empty/null).
+5. **Execute Until 100% Green (Evidence Before Claims):** Run the native test runner **fresh after your final edit** and fix defects until `0` failures and `0` skipped tests remain. Report the exact command run and raw pass/fail summary—never report pre-edit or remembered runs as current proof. In Choice B, mark the Increment `STATUS: SHIPPED` in `inc-0Y-*.md` and `00-feature-overview.md`.
+
+## Red Flags & Common Rationalizations
+
+| Predictable Shortcut | Why It Breaks Trust | Required Action |
+| :--- | :--- | :--- |
+| *"Report tests passing from an earlier run or memory."* | Final small edits frequently break imports or assertions silently. | Re-run the full suite after the last edit and cite actual output. |
+| *"Skip or weaken a failing assertion to turn green."* | Hides real defects behind false confidence. | Fix the underlying defect or design mismatch; keep `0` skipped tests. |
+| *"Mock internal helpers until the test proves nothing."* | Passes even when real domain logic is broken. | Fake only outer external adapters; exercise real pure Core logic directly. |
 
 ## Exit Check & Checkpoint Output
-Never finish Stage 6 with failing or unexecuted tests. Output:
+Never finish Stage 6 with failing, skipped, or unexecuted tests. Output:
 
 ```markdown
 ### Checkpoint 6: Automated Verification Complete

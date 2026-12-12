@@ -11,7 +11,7 @@ Produce a **single self-contained HTML file** with **zero external CDNs**, zero 
 | Delivery Context | Output Location |
 | :--- | :--- |
 | **Standalone Portable *(Default — offline browsers, Git docs, corporate networks)*** | `docs/visuals/<feature>-<inc>-uml2-components.html` (or user-specified path). |
-| **Host Side-Pane Interactive Artifact** | Conversation artifact directory with user-facing preview metadata; inherits host theme automatically while keeping built-in offline fallback. |
+| **Tool Side-Pane / Preview Artifact *(when supported)*** | Output path requested by your AI tool's side-pane preview; inherits host theme automatically while keeping built-in offline fallback. |
 
 ### 1.1 Unified Offline + Host-Themed CSS Token Architecture
 Never overwrite `:root` host tokens (`--background`, `--card`, `--content`, `--foreground`, `--border`, `--primary`) and never trap the page inside `height: 100vh` / `overflow: hidden` containers. Never reference unguaranteed host tokens like `--secondary` with a dark fallback (which creates dark-on-dark surfaces in a Light host theme). Instead, derive `--uml-surface-alt` and `--uml-*-soft` tints cleanly from inherited `--uml-*` tokens:
@@ -71,6 +71,24 @@ body {
     --uml-trust-soft: color-mix(in srgb, var(--uml-trust) 11%, transparent);
     --uml-tx-soft: color-mix(in srgb, var(--uml-tx) 11%, transparent);
   }
+}
+
+html[data-host-polarity="light"] body {
+  /* High-contrast Light fallback tokens when a Light host omits --chart-* or --code-foreground */
+  --st-bg: #eef2f6;
+  --st-canvas: #f8fafc;
+  --st-surface: #ffffff;
+  --st-border: #cbd5e1;
+  --st-text: #0f172a;
+  --st-muted: #475569;
+  --st-primary: #0284c7;
+  --st-core: #0891b2;
+  --st-sim: #7c3aed;
+  --st-ro: #059669;
+  --st-rw: #d97706;
+  --st-trust: #e11d48;
+  --st-tx: #b45309;
+  --st-code: #0369a1;
 }
 
 /* Explicit standalone Light override when the user clicks the Theme Toggle */

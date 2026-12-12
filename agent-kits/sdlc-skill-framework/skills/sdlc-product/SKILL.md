@@ -1,10 +1,9 @@
 ---
 name: sdlc-product
 description: >-
-  Stage 1 Product Management discipline for new (greenfield) projects. Use when
-  starting a brand-new project, shaping raw business or operational intent,
-  defining personas, setting In-Scope vs. Out-of-Scope boundaries, establishing
-  KPIs, or authoring product.md.
+  Use when starting a greenfield project (after vision.md or raw intent) to define
+  personas, In-Scope vs. Out-of-Scope walls, user journey, KPIs, and domain
+  risks in product.md.
 user-invocable: true
 ---
 
@@ -20,7 +19,7 @@ Wear the **Product Manager Hat**. Transform raw human intent into crisp agreemen
 2. Read the bundled artifact template: [`product.template.md`](./references/product.template.md).
 
 ## Collaboration Flow
-- **In `Guided Co-Design` mode *(default)*:** Walk through 3 quick narrated stops in chat—proposing concrete drafts from the user's knowns and explaining *why* each section matters—before writing `product.md`:
+- **In `Guided Co-Design` mode *(default)*:** Walk through 3 quick narrated stops in chat—proposing concrete drafts from the user's knowns and explaining *why* each section matters—before writing `product.md`. Pause after each stop for a quick user reaction—never rush all stops in one turn unless the user says `"keep going"` or switches to `Express`:
   1. **Stop 1 — Problem, Vision & Stakeholders:** Propose the concrete problem statement and actors (including hidden approver/security/audit personas).
   2. **Stop 2 — Scope Boundaries & Happy Path:** Propose explicit **In-Scope vs. Out-of-Scope** walls and the 4-step user journey.
   3. **Stop 3 — KPIs & Top Domain Risks:** Propose measurable Baseline-vs-Target metrics and the 1–2 big domain traps, then write `product.md` cleanly to disk.
@@ -33,8 +32,8 @@ Wear the **Product Manager Hat**. Transform raw human intent into crisp agreemen
 - **Separate Facts From Unknowns:** Never disguise an unconfirmed guess as a requirement—park unresolved workplace rules in an explicit `open-questions.md` tracker.
 
 ## Execution Rules
-1. **Stay Grounded & Concrete:** Anchor strictly on the real problem and domain—never generalize into an abstract framework.
-2. **Keep Altitude Clean:** Populate every section and table of [`product.template.md`](./references/product.template.md) in 85% simplified technical prose—zero code snippets, function names, error integers, or raw schemas. Save micro-edge-cases for Stage 4 (`sdlc-design`).
+1. **Stay Grounded & Propose First:** Anchor strictly on the real problem and domain—never generalize into an abstract framework. Ask `0–2` genuine forks max with `(Recommended: Option A)`; park unanswered workplace rules in `open-questions.md` with a safe working assumption so progress never stalls.
+2. **Keep Altitude Clean (Zero Meta-Clutter):** Populate every section and table of [`product.template.md`](./references/product.template.md) in 75–90% simplified technical prose—zero code snippets, function names, error integers, raw schemas, or template comments. Keep teaching notes in chat only. Save micro-edge-cases for Stage 4 (`sdlc-design`).
 
 ## Exit Check & Checkpoint Output
 Verify `product.md` has zero placeholders or implementation clutter, then output:

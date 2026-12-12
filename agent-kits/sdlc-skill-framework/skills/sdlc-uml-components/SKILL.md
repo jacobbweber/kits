@@ -1,13 +1,9 @@
 ---
 name: sdlc-uml-components
 description: >-
-  Modernized UML 2.5 Component Diagram generator combining authentic Lollipop
-  (Provided) and Socket (Required) contract notation with inline archetype
-  iconography, trust and transaction overlays, typed seam payloads, and
-  interactive Live-vs-Fake provider snap-swap. Use when mapping components,
-  ports, provided or required interfaces, assembly connectors, substitution
-  seams, or gray-area operational boundaries for an SDLC architecture or
-  increment in SVG/HTML, PlantUML, or Markdown.
+  Use manually to generate a UML 2.5 Lollipop and Socket component diagram with
+  archetype icons, trust and transaction overlays, typed seam payloads, and
+  Live-vs-Fake provider snap-swap in SVG/HTML, PlantUML, or Markdown.
 disable-model-invocation: true
 user-invocable: true
 ---

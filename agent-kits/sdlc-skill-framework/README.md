@@ -25,7 +25,7 @@ Switch seamlessly between learning/co-designing, fast shipping, and pausing to t
 2. **Zero Prompt-Glue Lock-In:** Every stage skill owns its own **Upstream Context Recovery** rules and templates. Stages never depend on `.prompt.md` shims to communicate—artifacts on disk (`vision.md` → `product.md` → `architecture.md` & ADRs → `docs/features/...` → `src/` → `tests/` → `docs/operations-runbook.md`) are the shared contract.
 3. **Greenfield & Existing-App Aware:** Runs Stages 0–7 on brand-new projects, or starts cleanly at Feature ADRs + Feature Folders (`docs/features/F01-*/`) inside existing applications where you own the boundaries end-to-end.
 
-> **Shared-Authority / Enterprise Brownfield Repo?** When you are still learning an existing codebase, product/security/platform leads own sign-off, unknowns need bounded **Spikes**, or work ships one PR-sized ticket at a time, grab [`work-breakdown`](../work-breakdown/README.md) instead of locking upfront Stage 0–4 specs.
+> **Shared-Authority / Enterprise Brownfield Repo?** When you are still learning an existing codebase, product/security/platform leads own sign-off, unknowns need bounded **Spikes**, or work ships one PR-sized ticket at a time, use the optional companion `work-breakdown` kit (if available in your kits repository) instead of locking upfront Stage 0–4 specs.
 
 ---
 
@@ -38,8 +38,10 @@ sdlc-skill-framework/
 ├── README.md                                               # Setup, workflow & optional helper prompts (this file)
 ├── instructions.md                                         # Global rules (Co-Design vs. Express, Core Laws, 75–90% STE)
 ├── sdlc-blueprint.html                                     # Interactive 6-layer × 9-stage visual blueprint & mindmap
+├── tests/
+│   └── validate_framework.py                               # Zero-dependency Python validation & canvas regression suite
 └── skills/                                                 # Self-contained Open Agent Skills (13 skills)
-    ├── sdlc-shape/                                         # Stage 0: Product shaping & split-testing (+ vision.template.md)
+    ├── sdlc-shape/                                         # Stage 0: Product shaping & split-testing (+ vision & open-questions templates)
     ├── sdlc-product/                                       # Stage 1: Product specification (+ product.template.md)
     ├── sdlc-architecture/                                  # Stage 2: Architecture & ADRs (+ architecture, adr & tech-ref templates)
     ├── sdlc-backlog/                                       # Stage 3: Features & sequential Increments (+ features-and-stories.template.md)
@@ -50,22 +52,18 @@ sdlc-skill-framework/
     ├── sdlc-change/                                        # Day-2: Entry-Hat triage & surgical ripple updates
     ├── sdlc-coach/                                         # Gray-area whiteboard coach (read-only by default)
     ├── sdlc-next/                                          # Optional smart router: detects repo state & runs next stage
-    ├── sdlc-design-canvas/                                 # Manual-only visual Design vs. Eng canvas (HTML / Obsidian .canvas)
+    ├── sdlc-design-canvas/                                 # Manual-only visual Design vs. Eng canvas (+ validate_canvas.py)
     └── sdlc-uml-components/                                # Manual-only UML 2 Lollipop & Socket component diagram (SVG / PlantUML / MD)
 ```
 
 ---
 
-## Installation Into Any Repository (30 Seconds)
+## Installation Into Any Repository (Open Agent Skills Standard)
 
-- **Antigravity / `.agents`-Compatible Environments:**
-  Copy `skills/*` into `.agents/skills/` (workspace) or `~/.agents/skills/` (global), and merge `instructions.md` into your workspace `AGENTS.md` if desired.
-- **VS Code + GitHub Copilot:**
-  Copy `skills/` into `.github/skills/` and append `instructions.md` into `.github/copilot-instructions.md` (never overwrite existing host app guidelines).
-- **Claude Code / Cursor:**
-  Copy `skills/*` into `.claude/skills/` or `.cursor/skills/` and merge `instructions.md` into `CLAUDE.md` / `.cursorrules`.
+1. **Copy the skills:** Place `skills/*` into your workspace or user open skills directory (such as `.agents/skills/` or `~/.agents/skills/`, or whichever standard Agent Skills path your chosen AI tool reads).
+2. **Merge shared collaboration rules (optional, recommended):** Append `instructions.md` into your workspace `AGENTS.md` (or your tool's equivalent project instructions file) without overwriting existing project guidelines. Each core `SKILL.md` also carries its own pause-and-verify guardrails so skills work standalone even without `instructions.md`.
 
-*(All skills declare `user-invocable: true`, so modern IDEs automatically expose `/sdlc-shape`, `/sdlc-product`, `/sdlc-next`, `/sdlc-coach`, etc., or activate them from natural language.)*
+*(All skills use the open `SKILL.md` frontmatter standard and declare `user-invocable: true`, so any compliant tool can invoke `/sdlc-shape`, `/sdlc-product`, `/sdlc-next`, `/sdlc-coach`, etc., or activate model-invocable skills from natural language.)*
 
 ---
 

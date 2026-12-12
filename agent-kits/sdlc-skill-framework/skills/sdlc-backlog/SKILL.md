@@ -1,10 +1,9 @@
 ---
 name: sdlc-backlog
 description: >-
-  Stage 3 Delivery & Backlog Planning discipline. Use after architecture and ADRs
-  exist to decompose capabilities vertically into Features, sequential Increments,
-  and verifiable User Stories with Given/When/Then acceptance criteria
-  (docs/features.md & docs/user-stories.md OR docs/features/F0X/).
+  Use after architecture and ADRs exist to slice capabilities vertically into
+  Features, sequential Increments, and Given/When/Then acceptance criteria under
+  Choice A or Choice B docs.
 user-invocable: true
 ---
 
@@ -14,11 +13,11 @@ user-invocable: true
 Wear the **Technical Delivery Lead Hat**. Carve approved product/feature scope and architectural rules into small, vertically sliced, end-to-end verifiable capabilities with objective **Given / When / Then** pass/fail rules—keeping low-level schemas deferred to Stage 4 (`sdlc-design`).
 
 ## Upstream Context Recovery (Fresh Chat Safe)
-1. **Read upstream docs from disk first:** `product.md` (if greenfield), `architecture.md` / `AGENTS.md`, and ADRs (`adr.md` or `docs/adr/*`).
+1. **Read upstream docs from disk first:** `product.md` (if greenfield), `open-questions.md` (if present), `architecture.md` / `AGENTS.md`, and ADRs (`adr.md` or `docs/adr/*`).
 2. Read the bundled template: [`features-and-stories.template.md`](./references/features-and-stories.template.md).
 
 ## Collaboration Flow
-- **In `Guided Co-Design` mode *(default)*:** Walk through 2–3 narrated stops in chat before writing files:
+- **In `Guided Co-Design` mode *(default)*:** Walk through 2 narrated stops in chat before writing files. Pause after Stop 1 for a quick user reaction—never rush both stops in one turn unless the user says `"keep going"` or switches to `Express`:
   1. **Stop 1 — Capability Map & Delivery Order:** Propose the Features (Choice A) OR the Feature Overview + ordered **Increments** (`inc-01..inc-0N`, placing safe read-only/foundational increments ahead of high-risk writes so the Increment sequence *is* the roadmap!). Explain *why* this slicing minimizes risk and avoids bloated roadmaps.
   2. **Stop 2 — Verifiable Stories & Safety Rules:** Walk through the core `Given / When / Then` happy-path and rejection criteria (catching missing edge behaviors early), then write the clean backlog files to disk.
 - **In `Express` mode:** Write the complete backlog artifacts immediately and output the Checkpoint Review Card below.
@@ -33,7 +32,8 @@ Wear the **Technical Delivery Lead Hat**. Carve approved product/feature scope a
 1. **Slice Vertically by Observable Capability:** Never slice horizontally by technical layers (*"Create DB table first"*). Every story or increment must deliver observable behavior tied to a persona.
 2. **Match Documentation Scale Cleanly:**
    - **Choice A (Compact — ≤ 6 features):** Write `docs/features.md` AND `docs/user-stories.md`.
-   - **Choice B (Feature Folders — multi-feature apps or features inside existing apps):** Write `docs/features/F0X-<slug>/00-feature-overview.md` AND one Stage 3 story file per Increment (`inc-01-<slug>.md`, `inc-02-<slug>.md`, ...) containing Increment Goal, Rules, User Stories + `Given / When / Then` criteria, and a `## Stage 4: Engineering Design (Pending)` section ready for `sdlc-design` to populate one Increment at a time.
+   - **Choice B (Feature Folders — multi-feature apps or features inside existing apps):** Write `docs/features/F0X-<slug>/00-feature-overview.md` (Part C) AND one Stage 3 story file per Increment (`inc-01-<slug>.md`, `inc-02-<slug>.md`, ... using Part D) containing Increment Goal, Rules, User Stories + `Given / When / Then` criteria, and a `## Stage 4: Engineering Design (Pending)` section ready for `sdlc-design` to populate one Increment at a time.
+3. **Keep Teaching in Chat & Ask `0–2` Forks Max:** Never write tutorials or `TODO` stubs inside backlog files; park unresolved non-blocking unknowns in `open-questions.md` with a safe working assumption.
 
 ## Exit Check & Checkpoint Output
 Confirm every story has both happy-path and fail-safe acceptance criteria and maps cleanly to upstream scope/ADRs, then output:

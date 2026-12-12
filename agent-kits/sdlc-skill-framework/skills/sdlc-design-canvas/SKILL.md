@@ -1,13 +1,9 @@
 ---
 name: sdlc-design-canvas
 description: >-
-  Mental-model learning canvas for an SDLC Stage 4 engineering design,
-  implemented increment, or PR diff. Use when separating conceptual
-  architectural layers from a toggleable repo folder scaffold, filtering Design
-  contracts vs. Engineering plumbing, tracing step-by-step end-to-end flows, or
-  inspecting productive-failure breakage notes and projected code snippets in
-  offline HTML or Obsidian JSON Canvas 1.0 format. Do not use for formal UML 2
-  Lollipop and Socket component diagrams.
+  Use manually to project a Stage 4 design, implemented increment, or PR diff
+  onto an interactive HTML or Obsidian JSON Canvas 1.0 learning canvas separating
+  conceptual layers from repo folders. Not for UML 2 diagrams.
 disable-model-invocation: true
 user-invocable: true
 ---
@@ -33,7 +29,7 @@ Cut cognitive load during Stage 4 (`sdlc-design`), Stage 5 (`sdlc-implement`), a
 - **Separate WHY From WHERE:** Group the center canvas strictly by **conceptual architectural layers**—never by disk directory paths. Keep the **Repo Folder Scaffold** in a toggleable left panel synced 1-to-1 with the canvas.
 - **Concrete Grounding Only:** Map every node to an observed file/symbol or an explicitly tagged `projected` piece from Stage 4 design docs (`docs/engineering-design.md` or `docs/features/F0X/inc-0Y-*.md`).
 - **Zero External CDNs & 100% Portable:** Use zero external scripts, stylesheets, or web fonts. Support standalone offline Light/Dark viewing and host side-pane theming from one unified CSS token sheet.
-- **Deterministic Validation Gate:** Run `python scripts/validate_canvas.py <output-file> --strict` before finishing and fix every error until exit code `0`.
+- **Deterministic Validation Gate:** Resolve `scripts/validate_canvas.py` relative to this skill's own installed directory (`<skill-dir>/scripts/validate_canvas.py`) and run `python <skill-dir>/scripts/validate_canvas.py <output-file> --strict` (or `python3`) before finishing; fix every error until exit code `0`.
 
 ---
 
@@ -43,7 +39,7 @@ Cut cognitive load during Stage 4 (`sdlc-design`), Stage 5 (`sdlc-implement`), a
    - [`references/component-and-seam-taxonomy.md`](./references/component-and-seam-taxonomy.md) — `Design` vs. `Engineering` rubric, 4 architecture layouts, seam criteria, and failure-note rules *(Steps 1–3)*.
    - [`references/html-canvas-blueprint.md`](./references/html-canvas-blueprint.md) — Zero-CDN dual-theme CSS, embedded JSON schema, focused SVG connector overlay, and safe HTML escaping *(Step 5 `html`)*.
    - [`references/obsidian-json-canvas-spec.md`](./references/obsidian-json-canvas-spec.md) — Strict JSON Canvas 1.0 schema, z-index ordering, and non-overlapping coordinate math for `6–18` nodes *(Step 5 `obsidian`)*.
-   - `python scripts/validate_canvas.py --help` — Deterministic integrity validator for both `.html` and `.canvas` exports *(Step 5)*.
+   - `python <skill-dir>/scripts/validate_canvas.py --help` — Deterministic integrity validator located inside this skill's `scripts/` directory *(Step 5; use `python3` if `python` is unavailable)*.
 
 ---
 
@@ -70,7 +66,7 @@ Cut cognitive load during Stage 4 (`sdlc-design`), Stage 5 (`sdlc-implement`), a
 5. **Render & Deterministically Verify:**
    - **`html`:** Follow [`references/html-canvas-blueprint.md`](./references/html-canvas-blueprint.md). Embed the model inside `<script id="canvas-data" type="application/json">`, escape all rendered text, and include the toggleable focused SVG connector overlay.
    - **`obsidian`:** Follow [`references/obsidian-json-canvas-spec.md`](./references/obsidian-json-canvas-spec.md). Emit all `group` nodes before child `text` cards using deterministic non-overlapping coordinates.
-   - Run `python scripts/validate_canvas.py <output-path> --strict` and resolve all reported errors until exit code `0`.
+   - Run `python <skill-dir>/scripts/validate_canvas.py <output-path> --strict` (or `python3`, resolving `<skill-dir>` from this skill's installed path) and resolve all reported errors until exit code `0`.
 
 ---
 
@@ -80,6 +76,6 @@ Cut cognitive load during Stage 4 (`sdlc-design`), Stage 5 (`sdlc-implement`), a
 | :--- | :--- | :--- |
 | *"Group center canvas boxes by repo folders."* | Collapses WHY into WHERE and hides architectural layering. | Group center by conceptual layers; keep disk paths in the toggleable Left Folder Scaffold. |
 | *"Load Tailwind or icon fonts from a CDN."* | Fails offline and behind corporate firewalls. | Embed zero-CDN vanilla CSS using the unified offline + host token sheet. |
-| *"Skip `validate_canvas.py` because the output looks valid."* | Dangling IDs, z-index inversions, or overlapping Obsidian groups fail silently. | Always run `python scripts/validate_canvas.py <output> --strict` to exit code `0`. |
+| *"Skip `validate_canvas.py` because the output looks valid."* | Dangling IDs, z-index inversions, or overlapping Obsidian groups fail silently. | Always run `python <skill-dir>/scripts/validate_canvas.py <output> --strict` to exit code `0`. |
 | *"Write 'harder to maintain' for breakage notes."* | Gives readers zero actionable failure intuition. | Name the exact silent bug, outage, secret leak, or blank screen and its trigger. |
 | *"Add UML Lollipops/Sockets or Trust/Tx halos here."* | Blurs visual companion roles and spikes cognitive load. | Route formal UML 2 interface, trust, and transaction diagrams to `sdlc-uml-components`. |

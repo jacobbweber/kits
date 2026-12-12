@@ -1,9 +1,8 @@
 ---
 name: sdlc-operate
 description: >-
-  Stage 7 Operations & Reliability Engineering discipline. Use after code and
-  automated tests are complete to author docs/operations-runbook.md and update
-  README.md for safe Day-2 deployment, execution, observability, and recovery.
+  Use after code and automated tests pass to write docs/operations-runbook.md
+  and update README.md for Day-2 setup, observability, and recovery.
 user-invocable: true
 ---
 
@@ -27,8 +26,15 @@ Wear the **SRE & Operations Engineer Hat**. Write strictly for the tired teammat
 4. **Troubleshooting & Recovery Playbook:** Map every failure category and skip reason from Stage 4 to root cause and resolution—explicitly noting when idempotent re-execution is 100% safe.
 5. **Root `README.md` Index:** Update `README.md` with quickstart commands, test commands, and clickable links to all SDLC artifacts.
 
+## Red Flags & Common Rationalizations
+
+| Predictable Shortcut | Why It Breaks at 2:00 AM | Required Action |
+| :--- | :--- | :--- |
+| *"Explain source-code internals in the runbook."* | On-call responders need actions and commands, not class essays. | Keep setup, preview SOP, queries, and recovery tables 100% operational. |
+| *"Assume markdown links in `README.md` resolve."* | Broken paths stall onboarding and look sloppy. | Run a quick file-existence check on all linked docs before finishing. |
+
 ## Exit Check & Checkpoint Output
-Verify all markdown links in `README.md` and `docs/` resolve cleanly, then output:
+Run a check confirming every markdown link in `README.md` and `docs/` resolves to an existing file on disk, then output:
 
 ```markdown
 ### Checkpoint 7: Day-2 Operations Runbook & Release Docs Complete

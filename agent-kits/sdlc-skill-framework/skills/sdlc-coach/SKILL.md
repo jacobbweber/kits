@@ -1,11 +1,9 @@
 ---
 name: sdlc-coach
 description: >-
-  Gray-area thinking partner and learning-science glue skill between SDLC stages.
-  Use when stuck, unsure where a detail belongs, overwhelmed by ideas, wanting to
-  understand a software concept via failure-first and negative-space framing (no
-  distracting analogies), auditing AI drift, or re-orienting after time away.
-  Operates in read-only whiteboard mode by default.
+  Use in read-only whiteboard mode when stuck between SDLC stages, unsure where a
+  detail belongs, overwhelmed by ideas, wanting a failure-first explanation of a
+  concept, auditing AI drift, or re-orienting after time away.
 user-invocable: true
 ---
 

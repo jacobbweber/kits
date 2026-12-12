@@ -72,10 +72,53 @@ This backlog translates the features in [features.md](features.md) into verifiab
 [1 short paragraph explaining the capability and operational risk it addresses.]
 
 ## 2. Sequential Increment Plan
-| Increment | File | Deliverable End-to-End Outcome | Milestone |
-| :--- | :--- | :--- | :--- |
-| **Increment 01** | `inc-01-<slug>.md` | [Foundational / read-only / core working slice] | [Milestone] |
-| **Increment 02** | `inc-02-<slug>.md` | [Next working capability building on Increment 01] | [Milestone] |
+| Increment | File | Deliverable End-to-End Outcome | Milestone | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Increment 01** | `inc-01-<slug>.md` | [Foundational / read-only / core working slice] | [Milestone] | `Pending` |
+| **Increment 02** | `inc-02-<slug>.md` | [Next working capability building on Increment 01] | [Milestone] | `Pending` |
 
 ## 3. Out of Feature Scope
 - [Adjacent concerns handled in other features.]
+
+---
+
+# PART D — `docs/features/F0X-<slug>/inc-0Y-<slug>.md` Structure (Choice B Increment File)
+
+# Increment 0Y: [Increment Name]
+
+- **Feature:** `F0X-<slug>`
+- **Increment:** `inc-0Y`
+- **Status:** `Pending` *(Update as it moves: `Pending` -> `Designed` -> `Implemented` -> `STATUS: SHIPPED`)*
+
+## 1. Increment Goal
+[1–2 sentences describing the single observable end-to-end outcome this slice delivers.]
+
+## 2. Rules & Constraints
+- [Key domain invariant, safety gate, or ADR constraint this increment must obey.]
+- [Out-of-scope deferrals reserved for later increments.]
+
+## 3. User Stories & Acceptance Criteria
+
+### US-0Y1: [Clear Behavior-Oriented Story Title]
+- **As a** [Persona / Actor],
+- **I want** [Observable capability or protection],
+- **So that** [Concrete outcome or risk reduction].
+
+**Acceptance Criteria:**
+- **Given** [valid starting condition], **When** [action occurs], **Then** [expected happy-path outcome].
+- **Given** [invalid, missing, or unsafe condition], **When** [action occurs], **Then** [expected fail-safe rejection or error outcome].
+
+## 4. Open Questions / Blockers
+- [Reference matching `OQ-0X` items from `open-questions.md` and the safe working assumption, or `None`.]
+
+---
+
+## Stage 4: Engineering Design (Pending)
+
+*(Populated by `sdlc-design` before Stage 5 implementation begins.)*
+
+---
+
+## Stage 6: Verification (Pending)
+
+*(Populated and marked `STATUS: SHIPPED` by `sdlc-verify` once automated tests pass 100%.)*

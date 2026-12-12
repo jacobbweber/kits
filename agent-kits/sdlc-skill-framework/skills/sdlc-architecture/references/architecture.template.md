@@ -51,10 +51,12 @@ flowchart TB
         S1["[Entrypoint / Handler / Trigger]"]
     end
 
-    subgraph Core["2. Core Domain Layer"]
+    subgraph Coord["2. Coordination & Pure Core Domain"]
         W1["[Workflow Coordinator]"]
-        V1["[Validation & Invariant Rules]"]
-        M1["[State Transition Logic]"]
+        subgraph PureCore["Pure Core Rules (Zero Direct I/O)"]
+            V1["[Validation & Invariant Rules]"]
+            M1["[State Transition Logic]"]
+        end
         S1 --> W1
         W1 --> V1 & M1
     end
@@ -64,7 +66,7 @@ flowchart TB
         I2["[Structured Telemetry / Audit Sink]"]
     end
 
-    V1 & M1 --> I1
+    W1 --> I1
     W1 --> I2
 ```
 
@@ -77,22 +79,23 @@ sequenceDiagram
     autonumber
     actor Caller as User / Trigger
     participant Entry as Entry Surface
-    participant Core as Core Domain Layer
+    participant Coord as Workflow Coordinator
+    participant Core as Pure Core Rules
     participant Adapter as External Adapter
     participant Telemetry as Telemetry / Audit
 
     Caller->>Entry: Submit Request / Input
-    Entry->>Core: Pass Validated Input + Correlation Context
-    Core->>Telemetry: Record Execution Started (correlation_id)
-    Core->>Adapter: Inspect Current State & Dependencies
-    Core->>Core: Evaluate Domain Validation & Safety Rules
+    Entry->>Coord: Pass Validated Input + Correlation Context
+    Coord->>Telemetry: Record Execution Started (correlation_id)
+    Coord->>Adapter: Inspect Current State & Dependencies
+    Coord->>Core: Evaluate Pure Validation & State Rules
     alt Preview Only OR Validation Rejected
-        Core->>Telemetry: Record Preview or Rejection Outcome
+        Coord->>Telemetry: Record Preview or Rejection Outcome
     else Approved Execution
-        Core->>Adapter: Execute Ordered, Idempotent State Changes
-        Core->>Telemetry: Record Completion Outcome
+        Coord->>Adapter: Execute Ordered, Idempotent State Changes
+        Coord->>Telemetry: Record Completion Outcome
     end
-    Core-->>Entry: Return Typed Result Summary
+    Coord-->>Entry: Return Typed Result Summary
     Entry-->>Caller: Deliver Result / Status
 ```
 
