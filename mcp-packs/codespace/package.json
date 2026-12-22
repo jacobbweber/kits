@@ -1,0 +1,11 @@
+{
+  "name": "codespace-2050-portable",
+  "private": true,
+  "version": "2050.4.0",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/companion-server.mjs",
+    "scan": "node scripts/scan-repo.mjs",
+    "mcp": "node scripts/mcp-server.mjs"
+  }
+}

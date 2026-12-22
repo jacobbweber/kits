@@ -1,0 +1,6 @@
+Vendored Runtime Notice
+=======================
+
+vendor/typescript.cjs is redistributed verbatim from the TypeScript compiler
+package (lib/typescript.js, Apache License 2.0, Copyright Microsoft Corporation).
+https://github.com/microsoft/TypeScript
