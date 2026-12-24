@@ -3,6 +3,7 @@
 Portable, **zero-admin**, zero-native-binary **3D Spatial Architecture Cockpit + 13-Tool Stdio MCP Server**. Runs on any machine with **Node.js 18+** (`NO npm install`, `NO admin rights`, `NO node_modules/`, `0` `.exe`/`.dll`/`.node` binaries, `0` outbound CDN requests).
 
 - **6 Supported Languages:** TypeScript/JavaScript, C# (`.csproj`), C++/Unreal (`.Build.cs`), PowerShell (`.ps1`/`.psm1`), Python (`.py`), and Rust (`.rs`).
+- **Branch Diff & Branch-Only Focus:** Detects branch diffs vs default base (`main` / `master` / `develop` / `origin/HEAD`) including monorepo subfolders and worktrees, with **Changed Only**, **+ Callers**, and **Dim Rest** canvas modes.
 - **5-Lab Interactive Architecture Field Course:** Real-engine **Broken ↔ Fixed** 3D labs teaching L1 cluster cycles, God Modules, boundary leaks, healthy vs. fragile fan-in, and L3 symbol cohesion.
 - **13-Tool Deterministic MCP Server:** 6 read-only topology/diagnostics tools + 1 post-edit `codespace_check_diff_health` gate + 3 pre-flight live Ghost Diff tools + 3 isolated AI Semantic Overlay tools.
 - **Isolated Storage:** AI Semantic Overlay notes (`~/.codespace/overlays/`) and MCP Ghost Diff proposals (`~/.codespace/ghost-diffs/`) persist outside target repos so `git status` stays clean.
@@ -17,7 +18,8 @@ codespace/
 ├── SKILL.md                   # Portable agent skill (`codespace`)
 ├── PORTABLE_README.txt        # Quick desk card for standalone portable use
 ├── package.json               # Minimal ESM manifest (zero runtime dependencies)
-├── start-codespace.ps1        # PowerShell zero-admin launcher (UI + Live Link on one port)
+├── setup-codespace.ps1        # Safe, idempotent deploy + PS 5.1 / PS 7 profile setup helper
+├── start-codespace.ps1        # PowerShell zero-admin launcher (Yellow scan -> Green ready -> optional -Open)
 ├── start-codespace.cmd        # CMD / double-click launcher
 ├── dist/                      # Pre-built offline static UI (zero CDN links)
 ├── scripts/                   # Pure-Node Companion Bridge, 13-tool MCP server & 6-language scanners
@@ -33,7 +35,15 @@ codespace/
 
 > **Stockpile Rule:** Always **copy** `mcp-packs/codespace/` into a local tools/services directory — never run live daemons or point global MCP configs directly at a `kits/` Git checkout.
 
-### 1. Copy to a Local Runtime Directory
+### 1. Copy & Optional One-Time PowerShell Setup
+
+```powershell
+# Windows (PowerShell) — prompts to deploy to $HOME\workshop\services\prod\codespace (or custom path)
+# and safely adds/updates a marker-scoped Start-CodeSpace function ONLY for installed shells (PS 5.1 / PS 7).
+.\mcp-packs\codespace\setup-codespace.ps1
+```
+
+Or copy manually:
 
 ```powershell
 # Windows (PowerShell)
@@ -45,15 +55,21 @@ Copy-Item -Recurse -Force .\mcp-packs\codespace "$HOME\workshop\services\prod\co
 cp -R ./mcp-packs/codespace ~/workshop/services/prod/codespace
 ```
 
+*(Pass `-UninstallProfile` to `setup-codespace.ps1` later to cleanly remove the `Start-CodeSpace` block without touching any other profile lines.)*
+
 ### 2. Run the Spatial Cockpit (UI + Live Link on One Port)
 
 ```powershell
+# If you installed the profile helper (new shell):
+Start-CodeSpace -Path "C:\path\to\your-repo" -Open
+
+# Or run the launcher directly:
 cd "$HOME\workshop\services\prod\codespace"
-.\start-codespace.ps1 "C:\path\to\your-repo"
-# Open http://127.0.0.1:5179/
+.\start-codespace.ps1 -Path "C:\path\to\your-repo" -Open
 ```
 
-Options: `-Port 5180` · `-NoTests` (faster rescans on huge repos) · `-Open` (auto-open browser).  
+Prints **Yellow** while scanning, waits for `/health` `ready: true`, prints **Green** when ready, and only then opens `http://127.0.0.1:5179/`.  
+Options: `-Port 5180` · `-NoTests` (faster rescans on huge repos) · `-HostTools` (opt-in CLI diagnostics) · `-Open` (auto-open browser after scan finishes).  
 For laptops / integrated GPUs / RDP, open **Display** in the top bar and toggle **Eco / Perf Mode**.
 
 ### 3. Wire the 13-Tool MCP Server into Any AI Client

@@ -1482,7 +1482,7 @@ export function layoutMacroFlow(clusters, macroEdges, mesoNodes = []) {
   }
 
   // Collapse empty outer margin visually if only 1 or 2 tiers are populated
-  const tierBaseX = [-9.2, 0, 9.2];
+  const tierBaseX = [-13.5, 0, 13.5];
   const positioned = [];
   const laneHeaders = [];
   const tierLabels = [
@@ -1500,13 +1500,13 @@ export function layoutMacroFlow(clusters, macroEdges, mesoNodes = []) {
     const baseX = tierBaseX[t];
     const twoCols = bucket.length > 5;
     const rowCount = twoCols ? Math.ceil(bucket.length / 2) : bucket.length;
-    const rowSpacing = rowCount >= 5 ? 4.3 : 4.7;
+    const rowSpacing = rowCount >= 5 ? 5.8 : 6.2;
     const startZ = -((rowCount - 1) * rowSpacing) / 2;
 
     for (let i = 0; i < bucket.length; i++) {
       const col = twoCols ? i % 2 : 0;
       const row = twoCols ? Math.floor(i / 2) : i;
-      const xOffset = twoCols ? (col === 0 ? -2.2 : 2.2) : 0;
+      const xOffset = twoCols ? (col === 0 ? -3.6 : 3.6) : 0;
       const x = Number((baseX + xOffset).toFixed(2));
       const z = Number((startZ + row * rowSpacing).toFixed(2));
       positioned.push({
@@ -1520,7 +1520,7 @@ export function layoutMacroFlow(clusters, macroEdges, mesoNodes = []) {
       label: tierLabels[t].label,
       hint: tierLabels[t].hint,
       count: bucket.length,
-      position: [baseX, -1.35, Number((startZ + (rowCount - 1) * rowSpacing + 3.35).toFixed(2))],
+      position: [baseX, -1.35, Number((startZ + (rowCount - 1) * rowSpacing + 4.1).toFixed(2))],
     });
   }
 

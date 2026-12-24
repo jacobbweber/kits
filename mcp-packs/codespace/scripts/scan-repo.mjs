@@ -472,65 +472,127 @@ function resolveClusterArchetype(key, dominantKind, isCenter, isTestCluster) {
   return 'payments_deck';
 }
 
+function runGitDetailed(targetDir, args, timeout = 10000, maxBuffer = 16 * 1024 * 1024) {
+  try {
+    const stdout = execFileSync('git', ['-C', targetDir, ...args], {
+      encoding: 'utf8',
+      timeout,
+      maxBuffer,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { ok: true, stdout, stderr: '', timedOut: false, enoent: false };
+  } catch (err) {
+    const code = err?.code;
+    const killed = Boolean(err?.killed) || code === 'ETIMEDOUT';
+    const stderr = typeof err?.stderr === 'string'
+      ? err.stderr
+      : err?.stderr
+        ? err.stderr.toString('utf8')
+        : '';
+    return {
+      ok: false,
+      stdout: '',
+      stderr: stderr.trim(),
+      timedOut: killed,
+      enoent: code === 'ENOENT',
+    };
+  }
+}
+
+function classifyGitFailure(res, targetDir) {
+  if (res.enoent) {
+    return 'git CLI not found on PATH';
+  }
+  if (res.timedOut) {
+    return 'git timed out after 10s';
+  }
+  const stderr = String(res.stderr || '');
+  if (/dubious ownership/i.test(stderr)) {
+    const safePath = toPosix(targetDir);
+    return `Git safe.directory ownership block — run: git config --global --add safe.directory "${safePath}"`;
+  }
+  if (/not a git repository/i.test(stderr)) {
+    return null;
+  }
+  const firstLine = stderr.split(/\r?\n/).find((l) => l.trim()) || '';
+  return firstLine ? firstLine.slice(0, 180) : 'git command failed';
+}
+
+function resolveGitContext(targetDir) {
+  const topRes = runGitDetailed(targetDir, ['rev-parse', '--show-toplevel'], 10000);
+  if (!topRes.ok) {
+    return { isRepo: false, topLevel: null, prefix: '', gitError: classifyGitFailure(topRes, targetDir) };
+  }
+  const topLevel = topRes.stdout.trim();
+  if (!topLevel) {
+    return { isRepo: false, topLevel: null, prefix: '', gitError: null };
+  }
+  const prefixRes = runGitDetailed(targetDir, ['rev-parse', '--show-prefix'], 5000);
+  const rawPrefix = prefixRes.ok ? prefixRes.stdout.trim() : '';
+  const prefix = rawPrefix ? `${toPosix(rawPrefix).replace(/\/+$/, '')}/` : '';
+  return { isRepo: true, topLevel, prefix, gitError: null };
+}
+
+function stripGitPrefix(gitRelPath, prefix) {
+  const norm = toPosix(gitRelPath).replace(/^\.\//, '');
+  if (!prefix) return norm;
+  const pLower = prefix.toLowerCase();
+  if (norm.toLowerCase().startsWith(pLower)) {
+    return norm.slice(prefix.length);
+  }
+  return norm;
+}
+
 function extractGitChurnMap(targetDir) {
   const map = new Map();
-  const gitDir = path.join(targetDir, '.git');
-  if (!fs.existsSync(gitDir)) return map;
-  try {
-    // Fast-exit shallow single-commit clones (no churn history available)
-    if (fs.existsSync(path.join(gitDir, 'shallow'))) {
-      const cnt = execFileSync(
-        'git',
-        ['-C', targetDir, 'rev-list', '--count', '--max-count=2', 'HEAD'],
-        { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }
-      ).trim();
-      if (Number(cnt) < 2) return map;
+  const ctx = resolveGitContext(targetDir);
+  if (!ctx.isRepo) return map;
+  // Fast-exit shallow single-commit clones (no churn history available)
+  const shallowRes = runGitDetailed(targetDir, ['rev-parse', '--is-shallow-repository'], 3000);
+  if (shallowRes.ok && shallowRes.stdout.trim() === 'true') {
+    const cntRes = runGitDetailed(targetDir, ['rev-list', '--count', '--max-count=2', 'HEAD'], 3000);
+    if (cntRes.ok && Number(cntRes.stdout.trim()) < 2) return map;
+  }
+  const logRes = runGitDetailed(
+    targetDir,
+    ['log', '--since=90.days', '--numstat', '--format=format:---COMMIT---', '-n', '200'],
+    10000
+  );
+  if (!logRes.ok) return map;
+  let seenInCommit = new Set();
+  for (const rawLine of logRes.stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line === '---COMMIT---') {
+      seenInCommit = new Set();
+      continue;
     }
-    const out = execFileSync(
-      'git',
-      ['-C', targetDir, 'log', '--since=90.days', '--numstat', '--format=format:---COMMIT---', '-n', '200'],
-      {
-        encoding: 'utf8',
-        timeout: 5000,
-        maxBuffer: 16 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }
-    );
-    let seenInCommit = new Set();
-    for (const rawLine of out.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line) continue;
-      if (line === '---COMMIT---') {
-        seenInCommit = new Set();
-        continue;
-      }
-      const parts = line.split('\t');
-      if (parts.length < 3) continue;
-      const add = parts[0] === '-' ? 0 : Number(parts[0]) || 0;
-      const del = parts[1] === '-' ? 0 : Number(parts[1]) || 0;
-      const filePath = toPosix(parts[2]).toLowerCase();
-      if (!filePath) continue;
-      let entry = map.get(filePath);
-      if (!entry) {
-        entry = { commits90d: 0, linesChanged90d: 0 };
-        map.set(filePath, entry);
-      }
-      entry.linesChanged90d += add + del;
-      if (!seenInCommit.has(filePath)) {
-        seenInCommit.add(filePath);
-        entry.commits90d += 1;
-      }
+    const parts = line.split('\t');
+    if (parts.length < 3) continue;
+    const add = parts[0] === '-' ? 0 : Number(parts[0]) || 0;
+    const del = parts[1] === '-' ? 0 : Number(parts[1]) || 0;
+    const rawRel = cleanGitPath(parts.slice(2).join('\t'));
+    const filePath = stripGitPrefix(rawRel, ctx.prefix).toLowerCase();
+    if (!filePath) continue;
+    let entry = map.get(filePath);
+    if (!entry) {
+      entry = { commits90d: 0, linesChanged90d: 0 };
+      map.set(filePath, entry);
     }
-  } catch {
-    return new Map();
+    entry.linesChanged90d += add + del;
+    if (!seenInCommit.has(filePath)) {
+      seenInCommit.add(filePath);
+      entry.commits90d += 1;
+    }
   }
   return map;
 }
 
-function emptyLiveDiff(baseLabel = 'No git repo') {
+function emptyLiveDiff(baseLabel = 'No git repo', gitError = null) {
   return {
     source: 'none',
     baseLabel,
+    ...(gitError ? { gitError } : {}),
     totalChangedFiles: 0,
     totalAdditions: 0,
     totalDeletions: 0,
@@ -559,7 +621,7 @@ function cleanGitPath(rawPath) {
   return toPosix(p);
 }
 
-function parseNumstatMap(raw) {
+function parseNumstatMap(raw, prefix = '') {
   const map = new Map();
   for (const line of String(raw || '').split(/\r?\n/)) {
     if (!line.trim()) continue;
@@ -567,7 +629,7 @@ function parseNumstatMap(raw) {
     if (parts.length < 3) continue;
     const add = parts[0] === '-' ? 0 : parseInt(parts[0], 10) || 0;
     const del = parts[1] === '-' ? 0 : parseInt(parts[1], 10) || 0;
-    const fp = cleanGitPath(parts.slice(2).join('\t'));
+    const fp = stripGitPrefix(cleanGitPath(parts.slice(2).join('\t')), prefix);
     if (!fp) continue;
     const key = fp.toLowerCase();
     const prev = map.get(key) ?? { additions: 0, deletions: 0 };
@@ -576,23 +638,155 @@ function parseNumstatMap(raw) {
   return map;
 }
 
-function extractLiveGitDiff(targetDir, mesoNodes, mesoEdges, fileEdges) {
-  const runGit = (args, timeout = 3000) => {
-    try {
-      return execFileSync('git', ['-C', targetDir, ...args], {
-        encoding: 'utf8',
-        timeout,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-    } catch {
-      return null;
+function buildDiffSummary({
+  source,
+  baseLabel,
+  rawEntries,
+  mesoNodes,
+  inDegree,
+  currentBranch,
+  baseBranch,
+  aheadCount,
+}) {
+  // Sort: code files mapped to blueprint nodes first, then largest line churn
+  const sorted = [...rawEntries].sort((a, b) => {
+    const aMapped = a.nodeId ? 1 : 0;
+    const bMapped = b.nodeId ? 1 : 0;
+    if (aMapped !== bMapped) return bMapped - aMapped;
+    return b.additions + b.deletions - (a.additions + a.deletions) || a.filePath.localeCompare(b.filePath);
+  });
+
+  const touchedClusterSet = new Set();
+  const touchedNodeSet = new Set();
+  const addedNodeIds = [];
+  const modifiedNodeIds = [];
+  const clusterStats = {};
+  let totalAdditions = 0;
+  let totalDeletions = 0;
+
+  for (const entry of sorted) {
+    totalAdditions += entry.additions;
+    totalDeletions += entry.deletions;
+    if (entry.clusterId) {
+      touchedClusterSet.add(entry.clusterId);
+      let st = clusterStats[entry.clusterId];
+      if (!st) {
+        st = {
+          total: 0,
+          added: 0,
+          modified: 0,
+          deleted: 0,
+          additions: 0,
+          deletions: 0,
+          errors: 0,
+          cycles: 0,
+        };
+        clusterStats[entry.clusterId] = st;
+      }
+      st.total += 1;
+      if (entry.changeType === 'added') st.added += 1;
+      else if (entry.changeType === 'deleted') st.deleted += 1;
+      else st.modified += 1;
+      st.additions += entry.additions;
+      st.deletions += entry.deletions;
     }
+    if (entry.nodeId) {
+      touchedNodeSet.add(entry.nodeId);
+      if (entry.changeType === 'added') addedNodeIds.push(entry.nodeId);
+      else if (entry.changeType === 'modified') modifiedNodeIds.push(entry.nodeId);
+    }
+  }
+
+  let errorsInDiff = 0;
+  let anomaliesInDiff = 0;
+  let cyclesInDiff = 0;
+  const highBlastFiles = [];
+  for (const node of mesoNodes) {
+    if (!touchedNodeSet.has(node.id)) continue;
+    let hasCycle = false;
+    let nodeErrors = 0;
+    for (const d of node.lintDiagnostics || []) {
+      if (d.severity === 'error') {
+        errorsInDiff++;
+        nodeErrors++;
+      } else if (d.category === 'anomaly' || String(d.rule || '').startsWith('graph/')) {
+        anomaliesInDiff++;
+        if (d.rule === 'graph/circular-dependency') hasCycle = true;
+      }
+    }
+    if (hasCycle) cyclesInDiff++;
+    const st = node.clusterId ? clusterStats[node.clusterId] : null;
+    if (st) {
+      if (nodeErrors > 0) st.errors += nodeErrors;
+      if (hasCycle) st.cycles += 1;
+    }
+    if ((inDegree.get(node.id) ?? 0) >= 3) {
+      highBlastFiles.push(node.name);
+    }
+  }
+
+  return {
+    source,
+    baseLabel,
+    ...(currentBranch ? { currentBranch } : {}),
+    ...(baseBranch ? { baseBranch } : {}),
+    ...(typeof aheadCount === 'number' ? { aheadCount } : {}),
+    totalChangedFiles: sorted.length,
+    totalAdditions,
+    totalDeletions,
+    files: sorted.slice(0, 60),
+    clusterStats,
+    touchedClusterIds: Array.from(touchedClusterSet),
+    touchedNodeIds: Array.from(touchedNodeSet),
+    addedNodeIds,
+    modifiedNodeIds,
+    riskSummary: {
+      errorsInDiff,
+      anomaliesInDiff,
+      cyclesInDiff,
+      highBlastFiles: highBlastFiles.slice(0, 8),
+    },
+  };
+}
+
+function detectBaseBranch(targetDir) {
+  const refExists = (ref) => runGitDetailed(targetDir, ['rev-parse', '--verify', '--quiet', ref], 3000).ok;
+  const symRes = runGitDetailed(targetDir, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], 3000);
+  if (symRes.ok && symRes.stdout.trim()) {
+    const remoteDefault = symRes.stdout.trim();
+    const localCandidate = remoteDefault.replace(/^origin\//, '');
+    if (localCandidate && refExists(`refs/heads/${localCandidate}`)) {
+      return localCandidate;
+    }
+    if (refExists(`refs/remotes/${remoteDefault}`)) {
+      return remoteDefault;
+    }
+  }
+  const candidates = ['main', 'master', 'origin/main', 'origin/master', 'develop', 'origin/develop'];
+  for (const cand of candidates) {
+    const fullRef = cand.startsWith('origin/') ? `refs/remotes/${cand}` : `refs/heads/${cand}`;
+    if (refExists(fullRef)) return cand;
+  }
+  return null;
+}
+
+function extractLiveGitDiff(targetDir, mesoNodes, mesoEdges, fileEdges) {
+  const ctx = resolveGitContext(targetDir);
+  if (!ctx.isRepo) {
+    return emptyLiveDiff(ctx.gitError ? 'Git error' : 'No git repo', ctx.gitError);
+  }
+
+  const runGit = (args, timeout = 10000) => {
+    const res = runGitDetailed(targetDir, args, timeout);
+    return res.ok ? res.stdout : null;
   };
 
-  const porcelain = runGit(['status', '--porcelain', '-uall']);
-  if (porcelain === null) {
-    return emptyLiveDiff('No git repo');
+  const statusRes = runGitDetailed(targetDir, ['status', '--porcelain', '-unormal'], 10000);
+  if (!statusRes.ok) {
+    const errMsg = classifyGitFailure(statusRes, targetDir) || 'git status failed';
+    return emptyLiveDiff('Git error', errMsg);
   }
+  const porcelain = statusRes.stdout;
 
   const mesoByPath = new Map(
     mesoNodes.map((n) => [toPosix(n.filePath).toLowerCase(), n])
@@ -605,21 +799,26 @@ function extractLiveGitDiff(targetDir, mesoNodes, mesoEdges, fileEdges) {
     inDegree.set(tgt, (inDegree.get(tgt) ?? 0) + 1);
   }
 
+  const curBranchRaw = (runGit(['rev-parse', '--abbrev-ref', 'HEAD'], 3000) || '').trim();
+  const currentBranch = curBranchRaw || undefined;
+  const baseBranch = detectBaseBranch(targetDir) || undefined;
+
   let source = 'working_tree';
   let baseLabel = 'Working tree vs HEAD';
-  let rawEntries = [];
+  const rawEntries = [];
+  const untrackedEntries = [];
 
   const statusLines = porcelain.split(/\r?\n/).filter((l) => l.length >= 4);
   if (statusLines.length > 0) {
     const numstatRaw =
       runGit(['diff', '--numstat', 'HEAD']) ?? runGit(['diff', '--numstat']) ?? '';
-    const numstatMap = parseNumstatMap(numstatRaw);
+    const numstatMap = parseNumstatMap(numstatRaw, ctx.prefix);
     const seenPaths = new Set();
 
     for (const line of statusLines) {
       const xy = line.slice(0, 2);
       const rawPath = line.slice(3);
-      const filePath = cleanGitPath(rawPath);
+      const filePath = stripGitPrefix(cleanGitPath(rawPath), ctx.prefix);
       if (!filePath) continue;
       const lower = filePath.toLowerCase();
       if (seenPaths.has(lower)) continue;
@@ -641,7 +840,7 @@ function extractLiveGitDiff(targetDir, mesoNodes, mesoEdges, fileEdges) {
           : 0;
       const deletions = stats ? stats.deletions : 0;
 
-      rawEntries.push({
+      const entry = {
         filePath,
         nodeId: node?.id,
         clusterId: node?.clusterId,
@@ -649,10 +848,12 @@ function extractLiveGitDiff(targetDir, mesoNodes, mesoEdges, fileEdges) {
         additions,
         deletions,
         staged,
-      });
+      };
+      rawEntries.push(entry);
+      if (isUntracked) untrackedEntries.push(entry);
     }
   } else {
-    const headMeta = runGit(['log', '-1', '--format=%h%x1f%s']);
+    const headMeta = runGit(['log', '-1', '--format=%h%x1f%s'], 5000);
     if (!headMeta || !headMeta.trim()) {
       return emptyLiveDiff('Clean working tree (no commits)');
     }
@@ -663,7 +864,7 @@ function extractLiveGitDiff(targetDir, mesoNodes, mesoEdges, fileEdges) {
     baseLabel = msgShort ? `Last commit ${sha} · ${msgShort}` : `Last commit ${sha}`;
 
     const nsRaw = runGit(['show', '--numstat', '--format=', 'HEAD']) ?? '';
-    const numstatMap = parseNumstatMap(nsRaw);
+    const numstatMap = parseNumstatMap(nsRaw, ctx.prefix);
     const nameStatusRaw = runGit(['show', '--name-status', '--format=', 'HEAD']) ?? '';
     const seenPaths = new Set();
 
@@ -672,7 +873,7 @@ function extractLiveGitDiff(targetDir, mesoNodes, mesoEdges, fileEdges) {
       const cols = line.split('\t');
       const code = (cols[0] || 'M')[0];
       const rawPath = cols.length >= 3 ? cols[2] : cols[1];
-      const filePath = cleanGitPath(rawPath);
+      const filePath = stripGitPrefix(cleanGitPath(rawPath), ctx.prefix);
       if (!filePath) continue;
       const lower = filePath.toLowerCase();
       if (seenPaths.has(lower)) continue;
@@ -695,97 +896,104 @@ function extractLiveGitDiff(targetDir, mesoNodes, mesoEdges, fileEdges) {
     }
   }
 
-  // Sort: code files mapped to blueprint nodes first, then largest line churn
-  rawEntries.sort((a, b) => {
-    const aMapped = a.nodeId ? 1 : 0;
-    const bMapped = b.nodeId ? 1 : 0;
-    if (aMapped !== bMapped) return bMapped - aMapped;
-    return b.additions + b.deletions - (a.additions + a.deletions) || a.filePath.localeCompare(b.filePath);
-  });
-
-  const touchedClusterSet = new Set();
-  const touchedNodeSet = new Set();
-  const addedNodeIds = [];
-  const modifiedNodeIds = [];
-  let totalAdditions = 0;
-  let totalDeletions = 0;
-
-  for (const entry of rawEntries) {
-    totalAdditions += entry.additions;
-    totalDeletions += entry.deletions;
-    if (entry.clusterId) touchedClusterSet.add(entry.clusterId);
-    if (entry.nodeId) {
-      touchedNodeSet.add(entry.nodeId);
-      if (entry.changeType === 'added') addedNodeIds.push(entry.nodeId);
-      else if (entry.changeType === 'modified') modifiedNodeIds.push(entry.nodeId);
-    }
-  }
-
-  let errorsInDiff = 0;
-  let anomaliesInDiff = 0;
-  let cyclesInDiff = 0;
-  const highBlastFiles = [];
-  for (const node of mesoNodes) {
-    if (!touchedNodeSet.has(node.id)) continue;
-    let hasCycle = false;
-    for (const d of node.lintDiagnostics || []) {
-      if (d.severity === 'error') errorsInDiff++;
-      else if (d.category === 'anomaly' || String(d.rule || '').startsWith('graph/')) {
-        anomaliesInDiff++;
-        if (d.rule === 'graph/circular-dependency') hasCycle = true;
+  let branchDiff = null;
+  let aheadCount;
+  const baseShort = baseBranch ? baseBranch.replace(/^origin\//, '') : '';
+  if (baseBranch && (!currentBranch || currentBranch === 'HEAD' || currentBranch !== baseShort)) {
+    const mbRaw = runGit(['merge-base', 'HEAD', baseBranch], 10000);
+    const mergeBase = (mbRaw || '').trim();
+    if (mergeBase) {
+      const aheadRaw = runGit(['rev-list', '--count', `${mergeBase}..HEAD`], 5000);
+      aheadCount = aheadRaw ? Number(aheadRaw.trim()) || 0 : 0;
+      const branchEntries = [];
+      const seenBranch = new Set();
+      const bNsRaw = runGit(['diff', '--numstat', mergeBase]) ?? '';
+      const bNumstat = parseNumstatMap(bNsRaw, ctx.prefix);
+      const bNameStatus = runGit(['diff', '--name-status', mergeBase]) ?? '';
+      for (const line of bNameStatus.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const cols = line.split('\t');
+        const code = (cols[0] || 'M')[0];
+        const rawPath = cols.length >= 3 ? cols[2] : cols[1];
+        const filePath = stripGitPrefix(cleanGitPath(rawPath), ctx.prefix);
+        if (!filePath) continue;
+        const lower = filePath.toLowerCase();
+        if (seenBranch.has(lower)) continue;
+        seenBranch.add(lower);
+        const changeType = code === 'A' ? 'added' : code === 'D' ? 'deleted' : 'modified';
+        const node = mesoByPath.get(lower);
+        const stats = bNumstat.get(lower) ?? { additions: 0, deletions: 0 };
+        branchEntries.push({
+          filePath,
+          nodeId: node?.id,
+          clusterId: node?.clusterId,
+          changeType,
+          additions: stats.additions,
+          deletions: stats.deletions,
+          staged: true,
+        });
+      }
+      for (const uEntry of untrackedEntries) {
+        const lower = uEntry.filePath.toLowerCase();
+        if (seenBranch.has(lower)) continue;
+        seenBranch.add(lower);
+        branchEntries.push(uEntry);
+      }
+      const displayCur = currentBranch && currentBranch !== 'HEAD' ? currentBranch : 'HEAD';
+      const hasWt = statusLines.length > 0;
+      const branchLabel = hasWt
+        ? `${displayCur} vs ${baseBranch} (${aheadCount} commit(s) + working tree)`
+        : `${displayCur} vs ${baseBranch} (${aheadCount} commit(s))`;
+      if (branchEntries.length > 0 || aheadCount > 0) {
+        branchDiff = buildDiffSummary({
+          source: 'branch',
+          baseLabel: branchLabel,
+          rawEntries: branchEntries,
+          mesoNodes,
+          inDegree,
+          currentBranch: displayCur,
+          baseBranch,
+          aheadCount,
+        });
       }
     }
-    if (hasCycle) cyclesInDiff++;
-    if ((inDegree.get(node.id) ?? 0) >= 3) {
-      highBlastFiles.push(node.name);
-    }
   }
 
-  return {
+  const summary = buildDiffSummary({
     source,
     baseLabel,
-    totalChangedFiles: rawEntries.length,
-    totalAdditions,
-    totalDeletions,
-    files: rawEntries.slice(0, 60),
-    touchedClusterIds: Array.from(touchedClusterSet),
-    touchedNodeIds: Array.from(touchedNodeSet),
-    addedNodeIds,
-    modifiedNodeIds,
-    riskSummary: {
-      errorsInDiff,
-      anomaliesInDiff,
-      cyclesInDiff,
-      highBlastFiles: highBlastFiles.slice(0, 8),
-    },
-  };
+    rawEntries,
+    mesoNodes,
+    inDegree,
+    currentBranch,
+    baseBranch,
+    aheadCount,
+  });
+
+  if (branchDiff) {
+    summary.branchDiff = branchDiff;
+  }
+
+  return summary;
 }
 
 function extractRealGitHistory(targetDir, clusters, mesoNodes) {
-  let raw = '';
-  try {
-    raw = execFileSync(
-      'git',
-      [
-        '-C',
-        targetDir,
-        'log',
-        '--reverse',
-        '--max-count=8',
-        '--format=__COMMIT__%x1f%h%x1f%ar%x1f%an%x1f%s',
-        '--name-status',
-      ],
-      {
-        encoding: 'utf8',
-        timeout: 3000,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }
-    );
-  } catch {
-    return [];
-  }
+  const ctx = resolveGitContext(targetDir);
+  if (!ctx.isRepo) return [];
+  const logRes = runGitDetailed(
+    targetDir,
+    [
+      'log',
+      '--reverse',
+      '--max-count=8',
+      '--format=__COMMIT__%x1f%h%x1f%ar%x1f%an%x1f%s',
+      '--name-status',
+    ],
+    10000
+  );
+  if (!logRes.ok) return [];
 
-  const trimmed = raw.trim();
+  const trimmed = logRes.stdout.trim();
   if (!trimmed) return [];
 
   const blocks = trimmed.split('__COMMIT__\x1f').filter(Boolean);
@@ -804,26 +1012,17 @@ function extractRealGitHistory(targetDir, clusters, mesoNodes) {
   // Seed baseline with files already present at parent of the oldest commit in the window
   const firstSha = blocks[0]?.split('\x1f')[0];
   if (firstSha) {
-    try {
-      const treeRaw = execFileSync(
-        'git',
-        ['-C', targetDir, 'ls-tree', '-r', '--name-only', `${firstSha}^`],
-        {
-          encoding: 'utf8',
-          timeout: 2000,
-          stdio: ['ignore', 'pipe', 'ignore'],
-        }
-      );
-      for (const relLine of treeRaw.split(/\r?\n/)) {
+    const treeRes = runGitDetailed(targetDir, ['ls-tree', '-r', '--name-only', `${firstSha}^`], 5000);
+    if (treeRes.ok) {
+      for (const relLine of treeRes.stdout.split(/\r?\n/)) {
         const clean = relLine.trim();
         if (!clean) continue;
-        const node = mesoByPath.get(toPosix(clean).toLowerCase());
+        const rel = stripGitPrefix(clean, ctx.prefix);
+        const node = mesoByPath.get(rel.toLowerCase());
         if (!node) continue;
         cumulativeMeso.add(node.id);
         cumulativeClusters.add(node.clusterId);
       }
-    } catch {
-      // Repo has <= 8 commits or root commit has no parent; start empty
     }
   }
 
@@ -844,7 +1043,8 @@ function extractRealGitHistory(targetDir, clusters, mesoNodes) {
       const cols = line.split('\t');
       const filePart = cols.length >= 3 ? cols[2] : cols[1];
       if (!filePart) continue;
-      const node = mesoByPath.get(toPosix(filePart.trim()).toLowerCase());
+      const rel = stripGitPrefix(cleanGitPath(filePart), ctx.prefix);
+      const node = mesoByPath.get(rel.toLowerCase());
       if (!node) continue;
       if (!cumulativeMeso.has(node.id)) {
         cumulativeMeso.add(node.id);
@@ -1513,11 +1713,11 @@ export function scanRepository(targetDirInput, options = {}) {
       (m, i) => Math.max(m, i.baseName.replace(path.extname(i.baseName), '').length),
       0
     );
-    let spaceX = maxNameLen >= 28 ? 3.85 : maxNameLen >= 20 ? 3.35 : 2.75;
-    let spaceZ = maxNameLen >= 28 ? 3.05 : maxNameLen >= 20 ? 2.75 : 2.45;
+    let spaceX = maxNameLen >= 28 ? 5.6 : maxNameLen >= 20 ? 5.0 : 4.4;
+    let spaceZ = maxNameLen >= 28 ? 4.4 : maxNameLen >= 20 ? 4.0 : 3.6;
     if (items.length >= 16) {
-      spaceX = Math.max(spaceX, 3.65);
-      spaceZ = Math.max(spaceZ, 2.95);
+      spaceX = Math.max(spaceX, 5.2);
+      spaceZ = Math.max(spaceZ, 4.2);
     }
 
     // Role-grouped spatial lanes for normal clusters (<= 60 files) with >= 2 architectural roles
@@ -1538,7 +1738,7 @@ export function scanRepository(targetDirInput, options = {}) {
         .filter((g) => g.length > 0);
 
       groups.forEach((group, gIdx) => {
-        if (gIdx > 0) cursorZ += 1.25; // visible lane separation between distinct roles
+        if (gIdx > 0) cursorZ += 2.2; // visible lane separation between distinct roles
         const groupRows = Math.ceil(group.length / maxCols);
         for (let r = 0; r < groupRows; r++) {
           const rowItems = group.slice(r * maxCols, (r + 1) * maxCols);

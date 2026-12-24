@@ -329,7 +329,7 @@ function isPathInsideRoot(rootReal, candidateReal) {
   return Boolean(rel) && !path.isAbsolute(rel) && !rel.startsWith('..');
 }
 
-function resolveSafeRepoPath(repoRootReal, relPath, { requireEditableExt = false } = {}) {
+export function resolveSafeRepoPath(repoRootReal, relPath, { requireEditableExt = false } = {}) {
   if (typeof relPath !== 'string') {
     throw new Error('Invalid filePath: expected string.');
   }
@@ -380,6 +380,35 @@ function resolveSafeRepoPath(repoRootReal, relPath, { requireEditableExt = false
   }
 
   return { abs: realAbs, relPosix: safeRelPosix, stat };
+}
+
+/**
+ * Safely read a UTF-8 file inside `repoRootReal` with path/symlink/size guards.
+ */
+export function readSafeRepoFile(repoRootReal, relPath, { maxBytes = MAX_READ_BYTES } = {}) {
+  const safe = resolveSafeRepoPath(repoRootReal, relPath);
+  if (safe.stat.size > maxBytes) {
+    throw new Error(`File exceeds max preview size (${Math.round(maxBytes / 1024)} KB).`);
+  }
+  const content = fs.readFileSync(safe.abs, 'utf8');
+  return { abs: safe.abs, filePath: safe.relPosix, content, mtimeMs: safe.stat.mtimeMs };
+}
+
+/**
+ * Safely write a UTF-8 file inside `repoRootReal` (editable extensions, size & jail guards).
+ */
+export function writeSafeRepoFile(repoRootReal, relPath, content, { maxBytes = MAX_WRITE_BYTES } = {}) {
+  if (typeof content !== 'string') {
+    throw new Error('Invalid content: expected string.');
+  }
+  const bytes = Buffer.byteLength(content, 'utf8');
+  if (bytes > maxBytes) {
+    throw new Error(`File exceeds max writable size (${maxBytes} bytes).`);
+  }
+  const safe = resolveSafeRepoPath(repoRootReal, relPath, { requireEditableExt: true });
+  fs.writeFileSync(safe.abs, content, 'utf8');
+  const nextStat = fs.statSync(safe.abs);
+  return { abs: safe.abs, filePath: safe.relPosix, bytes, mtimeMs: nextStat.mtimeMs };
 }
 
 /**
@@ -543,6 +572,9 @@ function startCompanion() {
   const localScanScript = path.join(companionDir, 'scan-repo.mjs');
 
   let latestBlueprint = null;
+  let isReady = false;
+  let initialScanMs = 0;
+  let lastScanError = null;
   let projectName = path.basename(repoRootReal).toUpperCase();
   let watchDebounceTimer = null;
   let pendingChangedFile = null;
@@ -907,19 +939,13 @@ function startCompanion() {
         const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
         const filePath = typeof msg.filePath === 'string' ? msg.filePath : '';
         try {
-          const safe = resolveSafeRepoPath(repoRootReal, filePath);
-          if (safe.stat.size > MAX_READ_BYTES) {
-            throw new Error(
-              `File exceeds max preview size (${Math.round(MAX_READ_BYTES / 1024)} KB).`
-            );
-          }
-          const content = fs.readFileSync(safe.abs, 'utf8');
+          const result = readSafeRepoFile(repoRootReal, filePath);
           sendJson(ws, {
             type: 'file:content',
             requestId,
-            filePath: safe.relPosix,
-            content,
-            mtimeMs: safe.stat.mtimeMs,
+            filePath: result.filePath,
+            content: result.content,
+            mtimeMs: result.mtimeMs,
           });
         } catch (err) {
           sendJson(ws, {
@@ -936,13 +962,9 @@ function startCompanion() {
         const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
         const filePath = typeof msg.filePath === 'string' ? msg.filePath : '';
         try {
-          const safe = resolveSafeRepoPath(repoRootReal, filePath);
-          if (safe.stat.size > MAX_READ_BYTES) {
-            throw new Error(
-              `File exceeds max micro-analysis size (${Math.round(MAX_READ_BYTES / 1024)} KB).`
-            );
-          }
-          const content = fs.readFileSync(safe.abs, 'utf8');
+          const result = readSafeRepoFile(repoRootReal, filePath);
+          const safe = { abs: result.abs, relPosix: result.filePath };
+          const content = result.content;
           const matchedNode = latestBlueprint?.mesoNodes?.find(
             (n) => String(n.filePath || '').replace(/\\/g, '/').toLowerCase() === safe.relPosix.toLowerCase()
           );
@@ -1004,40 +1026,16 @@ function startCompanion() {
       case 'file:write': {
         const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
         const filePath = typeof msg.filePath === 'string' ? msg.filePath : '';
-        const content = msg.content;
-        if (typeof content !== 'string') {
-          sendJson(ws, {
-            type: 'file:error',
-            requestId,
-            filePath,
-            error: 'Invalid content: expected string.',
-          });
-          return;
-        }
-        const bytes = Buffer.byteLength(content, 'utf8');
-        if (bytes > MAX_WRITE_BYTES) {
-          sendJson(ws, {
-            type: 'file:error',
-            requestId,
-            filePath,
-            error: `File exceeds max writable size (${MAX_WRITE_BYTES} bytes).`,
-          });
-          return;
-        }
         try {
-          const safe = resolveSafeRepoPath(repoRootReal, filePath, {
-            requireEditableExt: true,
-          });
-          fs.writeFileSync(safe.abs, content, 'utf8');
-          const nextStat = fs.statSync(safe.abs);
+          const saved = writeSafeRepoFile(repoRootReal, filePath, msg.content);
           sendJson(ws, {
             type: 'file:saved',
             requestId,
-            filePath: safe.relPosix,
-            bytes,
-            mtimeMs: nextStat.mtimeMs,
+            filePath: saved.filePath,
+            bytes: saved.bytes,
+            mtimeMs: saved.mtimeMs,
           });
-          runScanAndBroadcast('write', safe.relPosix);
+          runScanAndBroadcast('write', saved.filePath);
         } catch (err) {
           sendJson(ws, {
             type: 'file:error',
@@ -1204,6 +1202,11 @@ function startCompanion() {
       res.end(
         JSON.stringify({
           ok: true,
+          ready: isReady,
+          clusters: latestBlueprint?.clusters?.length ?? 0,
+          modules: latestBlueprint?.mesoNodes?.length ?? 0,
+          scanMs: initialScanMs,
+          scanError: lastScanError,
           version: SCHEMA_VERSION,
           project: projectName,
           targetDir: repoRootReal,
@@ -1385,6 +1388,20 @@ function startCompanion() {
   }
 
   server.listen(port, HOST, () => {
+    console.log(`[CodeSpace] Scanning ${repoRootReal}...`);
+    const scanStart = Date.now();
+    const initialBp = runScanAndBroadcast('initial');
+    initialScanMs = Date.now() - scanStart;
+    if (initialBp) {
+      isReady = true;
+      lastScanError = null;
+      console.log(
+        `[CodeSpace] Ready (${initialBp.clusters.length} clusters, ${initialBp.mesoNodes.length} modules, ${initialScanMs}ms)`
+      );
+    } else {
+      isReady = false;
+      lastScanError = 'Initial repository scan failed.';
+    }
     console.log(
       `CodeSpace 2050 Companion listening on http://${HOST}:${port} (ws://${HOST}:${port})`
     );
